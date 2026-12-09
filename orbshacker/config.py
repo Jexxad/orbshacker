@@ -71,6 +71,7 @@ class Settings:
     auto_close: bool = True
     timer_minutes: int = 15
     stop_on_exit: bool = False
+    favorites: list = field(default_factory=list)  # [{"name": str, "exe": str}]
 
     @classmethod
     def from_dict(cls, raw: object) -> "Settings":
@@ -94,6 +95,13 @@ class Settings:
         stop = raw.get("stop_on_exit")
         if isinstance(stop, bool):
             s.stop_on_exit = stop
+        favs = raw.get("favorites")
+        if isinstance(favs, list):
+            s.favorites = [
+                {"name": f["name"][:200], "exe": sanitize_relative_path(f["exe"])}
+                for f in favs[:500]
+                if isinstance(f, dict) and isinstance(f.get("name"), str) and isinstance(f.get("exe"), str)
+            ]
         return s
 
     def to_dict(self) -> dict:

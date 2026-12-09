@@ -361,7 +361,7 @@ class App:
         tabs.pack(fill="x", padx=self.px(24))
         tk.Frame(nav, bg=LINE, height=1).pack(fill="x")
         self.tabs: dict[str, tuple[tk.Label, tk.Frame]] = {}
-        for i, name in enumerate(("Library", "Steam", "Manual", "Settings")):
+        for i, name in enumerate(("Library", "Favorites", "Steam", "Manual", "Settings")):
             col = tk.Frame(tabs, bg=BG)
             col.pack(side="left", padx=(0, self.px(22)))
             lbl = tk.Label(col, text=name, bg=BG, fg=MUTED, font=self.f_ui_semi, cursor="hand2")
@@ -390,7 +390,7 @@ class App:
         side.pack_propagate(False)
 
         self.pages: dict[str, tk.Frame] = {}
-        for name, builder in (("Library", self._build_library), ("Steam", self._build_steam),
+        for name, builder in (("Library", self._build_library), ("Favorites", self._build_favorites), ("Steam", self._build_steam),
                               ("Manual", self._build_manual), ("Settings", self._build_settings)):
             f = tk.Frame(main, bg=BG)
             f.grid(row=0, column=0, sticky="nsew", padx=self.px(24), pady=(self.px(18), self.px(16)))
@@ -522,6 +522,10 @@ class App:
                  ).pack(side="left")
         start = Btn(row, self, "Start", self._lib_start, kind="primary")
         start.pack(side="right")
+        if self.lib_exe:
+            fav = self._is_fav(g.get("name", ""), self.lib_exe)
+            Btn(row, self, "★ Favorited" if fav else "☆ Favorite", self._lib_toggle_fav, kind="quiet"
+                ).pack(side="right", padx=(0, self.px(10)))
         exes = self.db.get_all_executables(g) if self.db else []
         if not exes:
             start.set_enabled(False)
@@ -556,6 +560,65 @@ class App:
             return
         self.start_fake(self.faker.target_for(self.lib_exe), self.lib_game.get("name", self.lib_exe),
                         self.settings.chosen_folder)
+
+    # ── favorites ─────────────────────────────────────────────────────────────
+    def _is_fav(self, name: str, exe: str) -> bool:
+        return {"name": name, "exe": exe} in self.settings.favorites
+
+    def _lib_toggle_fav(self):
+        fav = {"name": self.lib_game.get("name", self.lib_exe), "exe": self.lib_exe}
+        favs = [f for f in self.settings.favorites if f != fav]
+        if len(favs) == len(self.settings.favorites):
+            favs.append(fav)
+        self._set_favs(favs)
+
+    def _set_favs(self, favs: list):
+        self._apply(favorites=favs)
+        self._render_lib_detail()
+        self._fav_refresh()
+
+    def _build_favorites(self, f: tk.Frame):
+        bar = tk.Frame(f, bg=BG)
+        bar.pack(fill="x", side="bottom", pady=(self.px(14), 0))
+        tk.Frame(bar, bg=LINE, height=1).pack(fill="x", pady=(0, self.px(14)))
+        self.fav_start = Btn(bar, self, "Start", self._fav_start, kind="primary")
+        self.fav_start.pack(side="right")
+        self.fav_remove = Btn(bar, self, "Remove", self._fav_remove)
+        self.fav_remove.pack(side="right", padx=(0, self.px(10)))
+        self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
+        self.fav_tree.bind("<<TreeviewSelect>>", lambda e: self._fav_buttons(), add="+")
+        self.fav_tree.bind("<Double-1>", lambda e: self._fav_start())
+        self.fav_tree.bind("<Return>", lambda e: self._fav_start())
+        self.fav_tree.bind("<Delete>", lambda e: self._fav_remove())
+        self._fav_refresh()
+
+    def _fav_refresh(self):
+        t = self.fav_tree
+        t.delete(*t.get_children())
+        for i, fav in enumerate(self.settings.favorites):
+            t.insert("", "end", iid=str(i), values=("  " + fav["name"], fav["exe"]))
+        self._tree_empty(t, None if self.settings.favorites else
+                         "No favorites yet.\nSelect a game in Library and press ☆ Favorite.")
+        self._fav_buttons()
+
+    def _fav_selected(self):
+        sel = self.fav_tree.selection()
+        return self.settings.favorites[int(sel[0])] if sel else None
+
+    def _fav_buttons(self):
+        on = self._fav_selected() is not None
+        self.fav_start.set_enabled(on)
+        self.fav_remove.set_enabled(on)
+
+    def _fav_start(self):
+        fav = self._fav_selected()
+        if fav:
+            self.start_fake(self.faker.target_for(fav["exe"]), fav["name"], self.settings.chosen_folder)
+
+    def _fav_remove(self):
+        fav = self._fav_selected()
+        if fav:
+            self._set_favs([f for f in self.settings.favorites if f != fav])
 
     # ── steam ─────────────────────────────────────────────────────────────────
     def _build_steam(self, f: tk.Frame):

@@ -43,6 +43,16 @@ def test_wrong_types_are_ignored(tmp_path):
     assert load_settings(p) == Settings()
 
 
+def test_favorites_are_validated(tmp_path):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"favorites": [
+        {"name": "PUBG", "exe": "../../Win64/TslGame.exe"},
+        {"name": 5, "exe": "x.exe"},
+        "junk",
+    ]}))
+    assert load_settings(p).favorites == [{"name": "PUBG", "exe": "Win64/TslGame.exe"}]
+
+
 def test_minutes_are_clamped(tmp_path):
     p = tmp_path / "s.json"
     p.write_text(json.dumps({"timer_minutes": 100000}))
