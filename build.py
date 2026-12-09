@@ -1,77 +1,53 @@
 #!/usr/bin/env python3
 """
-build.py – Automates compiling orbshacker.
+build.py – build dist/orbshacker.exe with PyInstaller.
 
-This script:
-1. Resolves the latest version from git tags.
-2. Writes the version to orbshacker/_version.py.
-3. Invokes PyInstaller with the proper parameters to build a single executable.
+1. Takes the version from the latest v* git tag (falls back to the current
+   value in orbshacker/_version.py).
+2. Bakes it into orbshacker/_version.py.
+3. Runs PyInstaller (one file, no console, with icon).
 """
 
-import os
-import sys
 import subprocess
+import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent
 
-def get_git_version() -> str:
-    """Retrieve the latest tag from Git, falling back to '0.0.0'."""
+
+def git_version() -> str | None:
     try:
-        res = subprocess.run(
+        tag = subprocess.run(
             ["git", "describe", "--tags", "--abbrev=0", "--match", "v*"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        tag = res.stdout.strip()
-        if tag:
-            return tag.lstrip("v")
+            capture_output=True, text=True, check=True, cwd=ROOT,
+        ).stdout.strip()
+        return tag.lstrip("v") or None
     except Exception:
-        pass
-    return "0.0.0"
+        return None
 
 
-def main():
-    # 1. Resolve version
-    version = get_git_version()
-    print(f"[*] Resolving version from Git: {version}")
+def main() -> None:
+    version_file = ROOT / "orbshacker" / "_version.py"
+    version = git_version()
+    if version:
+        version_file.write_text(f'VERSION = "{version}"\n', encoding="utf-8")
+    print(f"[*] version: {version_file.read_text(encoding='utf-8').strip()}")
 
-    # 2. Write to orbshacker/_version.py
-    version_file = Path("orbshacker") / "_version.py"
-    print(f"[*] Baking version into: {version_file}")
-    version_file.write_text(f'VERSION = "{version}"\n', encoding="utf-8")
-
-    # 3. Find PyInstaller executable in current venv if possible
-    pyinstaller_bin = Path(sys.executable).parent / "pyinstaller"
-    pyinstaller_exe = pyinstaller_bin.with_suffix(".exe")
-    if pyinstaller_exe.exists():
-        pyinstaller_cmd = str(pyinstaller_exe)
-    elif pyinstaller_bin.exists():
-        pyinstaller_cmd = str(pyinstaller_bin)
-    else:
-        pyinstaller_cmd = "pyinstaller"  # fallback to PATH
-
-    # 4. Build command line
     cmd = [
-        pyinstaller_cmd,
-        "--onefile",
-        "--name",
-        "orbshacker",
-        "--noconsole",
-        "--add-data",
-        "settings.py;.",
-        "--collect-all",
-        "orbshacker",
-        "orbshacker.py",
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--onefile", "--noconsole",
+        "--name", "orbshacker",
+        "--icon", str(ROOT / "assets" / "orbshacker.ico"),
+        "--add-data", f"{ROOT / 'assets' / 'orbshacker.ico'};assets",
+        "--exclude-module", "pytest",
+        str(ROOT / "orbshacker.py"),
     ]
-
-    print(f"[*] Executing PyInstaller command:\n    {' '.join(cmd)}")
+    print("[*] " + " ".join(cmd))
     try:
-        subprocess.run(cmd, check=True)
-        print("\n[OK] Build completed successfully! Check the 'dist' directory.")
+        subprocess.run(cmd, check=True, cwd=ROOT)
     except subprocess.CalledProcessError as e:
-        print(f"\n[ERROR] PyInstaller execution failed with exit code: {e.returncode}")
         sys.exit(e.returncode)
+    print(f"\n[OK] {ROOT / 'dist' / 'orbshacker.exe'}")
 
 
 if __name__ == "__main__":

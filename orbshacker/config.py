@@ -1,191 +1,37 @@
 """
-orbshacker – central configuration.
+orbshacker – configuration.
 
-Reads user-editable values from the root-level ``settings.py``.
-If a value is missing there, the default defined below is used.
-Internal-only constants (API URLs, headers, timeouts) live here
-and are NOT exposed in settings.py.
+User settings live in a JSON file under %APPDATA%\\orbshacker\\settings.json.
+Settings are data only: nothing from disk is ever imported or executed, and
+every value is type-checked and clamped before use.
 """
 
-import importlib.util
+from __future__ import annotations
+
 import json
-import shutil
+import os
 import sys
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-import subprocess
-from typing import TypeVar, cast
 
 from . import _version as _build_version
 from .path_utils import sanitize_relative_path
 
-T = TypeVar("T")
-
-def _get_default_json_content() -> str:
-    desktop_path = Path.home() / "Desktop"
-    desktop_str = str(desktop_path).replace("\\", "/")
-    content = {
-        "CHOSEN_FOLDER": desktop_str,
-        "AUTO_DELETE": False,
-        "TIMER_MINUTES": 15
-    }
-    return json.dumps(content, indent=2)
-
-def _is_faked_game() -> bool:
-    """Check if the currently running executable/script is a faked game copy."""
-    if getattr(sys, "frozen", False):
-        name = Path(sys.executable).name.lower()
-        return name != "orbshacker.exe"
-    else:
-        name = Path(sys.argv[0]).name.lower()
-        return name not in ("orbshacker.py", "__main__.py") and "pytest" not in name
-
-def _load_embedded_settings() -> dict | None:
-    if not getattr(sys, "frozen", False):
-        return None
-    try:
-        exe_path = Path(sys.executable)
-        if not exe_path.exists():
-            return None
-        with open(exe_path, "rb") as f:
-            # Seek to end and read up to 65536 bytes
-            f.seek(0, 2)
-            file_size = f.tell()
-            read_size = min(file_size, 65536)
-            f.seek(file_size - read_size)
-            chunk = f.read(read_size)
-        
-        marker = b"__ORBSHACKER_BAKED_CONFIG__"
-        if marker in chunk:
-            parts = chunk.split(marker)
-            if len(parts) >= 3:
-                json_bytes = parts[-2]
-                return json.loads(json_bytes.decode("utf-8"))
-    except Exception:
-        pass
-    return None
-
-def _load_settings():
-    # 1. Try loading embedded settings from the executable
-    embedded = _load_embedded_settings()
-    if embedded is not None:
-        return embedded
-
-    # 2. Determine the path of settings.json
-    if getattr(sys, "frozen", False):
-        exe_dir = Path(sys.executable).parent
-        json_path = exe_dir / "settings.json"
-        
-        # If settings.json doesn't exist, create it from default template
-        # ONLY if we are the main application (not a faked game)
-        if not _is_faked_game() and not json_path.exists():
-            try:
-                json_path.write_text(_get_default_json_content(), encoding="utf-8")
-            except Exception:
-                pass
-    else:
-        # Development mode
-        dev_dir = Path(__file__).resolve().parents[1]
-        json_path = dev_dir / "settings.json"
-
-    # 3. Try loading settings.json
-    if json_path.exists():
-        try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-
-    # 4. Fallback to settings.py (backward compatibility)
-    if getattr(sys, "frozen", False):
-        # Look for settings.py next to the exe
-        exe_dir = Path(sys.executable).parent
-        settings_path = exe_dir / "settings.py"
-        if settings_path.exists():
-            try:
-                spec = importlib.util.spec_from_file_location("settings", str(settings_path))
-                if spec and spec.loader:
-                    module = importlib.util.module_from_spec(spec)
-                    sys.modules["settings"] = module
-                    spec.loader.exec_module(module)
-                    return module
-            except Exception:
-                pass
-
-    try:
-        import settings as _user  # root-level settings.py
-        return _user
-    except ImportError:
-        return None  # no user settings file – use all defaults
-
-_user = _load_settings()
-
-
-def _get(name: str, default: T) -> T:
-    """Return a value from the user settings, falling back to *default*."""
-    if _user is None:
-        return default
-    if isinstance(_user, dict):
-        return cast(T, _user.get(name, default))
-    return cast(T, getattr(_user, name, default))
-
-
-def _git_version() -> str | None:
-    """Return the current git tag as a version string when available."""
-    commands = [
-        ["git", "describe", "--tags", "--exact-match", "HEAD"],
-        ["git", "describe", "--tags", "--abbrev=0", "--match", "v*"],
-    ]
-    for command in commands:
-        try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                check=True,
-                cwd=Path(__file__).resolve().parents[1],
-            )
-            tag = result.stdout.strip()
-            if tag:
-                return tag.lstrip("v")
-        except Exception:
-            continue
-    return None
-
-
-def _resolve_version() -> str:
-    """Resolve the app version from build metadata or git tags."""
-    built_version = getattr(_build_version, "VERSION", None)
-    if built_version:
-        return str(built_version)
-
-    git_version = _git_version()
-    if git_version:
-        return git_version
-
-    return "0.0.0"
-
-
-# ── App identity ──────────────────────────────────────────────────────────────
-VERSION   = _resolve_version()
+VERSION = str(getattr(_build_version, "VERSION", "0.0.0"))
 DEVELOPER = "Strykey / Daniel Pires / Pannenkoekisus"
 
-# ── GitHub repo ───────────────────────────────────────────────────────────────
-GITHUB_REPO_OWNER = "DanielPires2000"
-GITHUB_REPO_NAME  = "orbshacker"
-REPO_URL          = f"https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}"
-
-# ── Network endpoints (internal – not in settings.py) ─────────────────────────
-DISCORD_API_URL        = "https://discord.com/api/v9/applications/detectable"
-GITHUB_BACKUP_URL      = (
+# ── Network endpoints ─────────────────────────────────────────────────────────
+DISCORD_API_URL = "https://discord.com/api/v9/applications/detectable"
+GITHUB_BACKUP_URL = (
     "https://gist.githubusercontent.com/Cynosphere/"
     "c1e77f77f0e565ddaac2822977961e76/raw/gameslist.json"
 )
-STEAMCMD_API_URL       = "https://api.steamcmd.net/v1/info"
+STEAMCMD_API_URL = "https://api.steamcmd.net/v1/info"
 STEAM_STORE_SEARCH_URL = "https://store.steampowered.com/api/storesearch"
 
-# ── HTTP settings (internal) ─────────────────────────────────────────────────
-REQUEST_TIMEOUT      = 10
+REQUEST_TIMEOUT = 10
 REQUEST_TIMEOUT_LONG = 20
+MAX_RESPONSE_BYTES = 32 * 1024 * 1024  # hard cap on any downloaded JSON
 
 DISCORD_HEADERS = {
     "User-Agent": (
@@ -193,28 +39,113 @@ DISCORD_HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/120.0.0.0 Safari/537.36"
     ),
-    "Accept":          "application/json",
+    "Accept": "application/json",
     "Accept-Language": "en-US,en;q=0.9",
-    "Referer":         "https://discord.com/",
-    "Origin":          "https://discord.com",
+    "Referer": "https://discord.com/",
+    "Origin": "https://discord.com",
 }
 
-# ── UI / UX (user-editable via settings.py or settings.json) ──────────────────
-SLEEP_SHORT        = 1.0
-SLEEP_LONG         = 2.0
-FAKE_EXE_DIR       = sanitize_relative_path(_get("FAKE_EXE_DIR", "Win64"))
-MAX_SEARCH_RESULTS = 20
-AUTO_DELETE        = _get("AUTO_DELETE",        False)
-TIMER_MINUTES      = _get("TIMER_MINUTES",      15)
-STEAM_MANIFEST_PATH = _get("STEAM_MANIFEST_PATH", None)
+FAKE_EXE_DIR = "Win64"
+MAX_SEARCH_RESULTS = 200
 
-# Resolve CHOSEN_FOLDER as a Path object
-default_folder = str(Path.home() / "Desktop")
-chosen_folder_val = _get("CHOSEN_FOLDER", default_folder)
-if isinstance(chosen_folder_val, str):
-    if chosen_folder_val.strip() == "Desktop" or not chosen_folder_val.strip():
-        CHOSEN_FOLDER = Path.home() / "Desktop"
-    else:
-        CHOSEN_FOLDER = Path(chosen_folder_val)
-else:
-    CHOSEN_FOLDER = chosen_folder_val
+# Marker that wraps the JSON config appended to faked copies of the frozen exe.
+BAKED_MARKER = b"__ORBSHACKER_BAKED_CONFIG__"
+
+TIMER_MIN, TIMER_MAX = 1, 240
+
+
+def settings_path() -> Path:
+    base = os.environ.get("APPDATA")
+    root = Path(base) if base else Path.home() / ".config"
+    return root / "orbshacker" / "settings.json"
+
+
+def _default_folder() -> Path:
+    return Path.home() / "Desktop"
+
+
+@dataclass
+class Settings:
+    chosen_folder: Path = field(default_factory=_default_folder)
+    auto_delete: bool = True
+    timer_minutes: int = 15
+    stop_on_exit: bool = False
+
+    @classmethod
+    def from_dict(cls, raw: object) -> "Settings":
+        s = cls()
+        if not isinstance(raw, dict):
+            return s
+        folder = raw.get("chosen_folder", raw.get("CHOSEN_FOLDER"))
+        if isinstance(folder, str) and folder.strip() and folder.strip() != "Desktop":
+            p = Path(folder.strip()).expanduser()
+            if p.is_absolute():
+                s.chosen_folder = p
+        auto = raw.get("auto_delete", raw.get("AUTO_DELETE"))
+        if isinstance(auto, bool):
+            s.auto_delete = auto
+        minutes = raw.get("timer_minutes", raw.get("TIMER_MINUTES"))
+        if isinstance(minutes, int) and not isinstance(minutes, bool):
+            s.timer_minutes = max(TIMER_MIN, min(TIMER_MAX, minutes))
+        stop = raw.get("stop_on_exit")
+        if isinstance(stop, bool):
+            s.stop_on_exit = stop
+        return s
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["chosen_folder"] = str(self.chosen_folder)
+        return d
+
+    @property
+    def fake_root(self) -> Path:
+        return self.chosen_folder / sanitize_relative_path(FAKE_EXE_DIR)
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    path = path or settings_path()
+    try:
+        if path.is_file() and path.stat().st_size < 64 * 1024:
+            return Settings.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    return Settings()
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    path = path or settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(settings.to_dict(), indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_baked_config(exe_path: Path | None = None) -> dict | None:
+    """Return the JSON config appended to a faked exe, or None.
+
+    Only meaningful for the frozen build: a faked copy is the orbshacker exe
+    with ``MARKER + json + MARKER`` appended to the end.
+    """
+    if exe_path is None:
+        if not getattr(sys, "frozen", False):
+            return None
+        exe_path = Path(sys.executable)
+    try:
+        with open(exe_path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            n = min(size, 65536)
+            f.seek(size - n)
+            tail = f.read(n)
+    except OSError:
+        return None
+    if not tail.endswith(BAKED_MARKER):
+        return None
+    parts = tail.split(BAKED_MARKER)
+    if len(parts) < 3:
+        return None
+    try:
+        data = json.loads(parts[-2].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None

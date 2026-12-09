@@ -3,7 +3,7 @@
 
 <br/>
 
-[![Python](https://img.shields.io/badge/Python-3.7+-3572A5?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.10+-3572A5?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20Only-555555?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/DanielPires2000/orbshacker)
 [![Discord](https://img.shields.io/badge/Discord-Game%20Spoofer-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com)
 [![License](https://img.shields.io/badge/License-GPL%20v3-c0392b?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](./LICENSE)
@@ -58,13 +58,13 @@ You search for the game by name directly inside the tool. The tool fetches the g
 
 **Automatic Self-Destruction (`AUTO_DELETE`)** cleans up all faked executables, parent folders, and generated Steam manifests in the background once the countdown timer finishes.
 
-**Multi-Game Support** lets you run multiple fake processes simultaneously, completing all orb quests at once. Launch a game, press Enter, pick another, repeat. Each process runs independently and Discord sees all of them.
+**Multi-Game Support** lets you run multiple fake processes simultaneously. Start one, start another; each shows up in the Running list and Discord sees all of them.
 
 **Backup Database** falls back to a GitHub archive if Discord's API is unavailable, so the tool keeps working even when the primary source is down.
 
 **Manual Mode** supports custom executable names if you need to spoof something not in the database.
 
-**Beautiful Interface** is a colored terminal UI with loading animations, because plain text is boring.
+**Desktop app.** A small dark window: search, pick, Start. A sidebar shows every running fake with its countdown and a stop button that kills it and removes its files.
 
 <br/>
 
@@ -80,7 +80,7 @@ To detect this method, Discord would need kernel-level anti-cheat software compa
 
 ## Requirements
 
-Python 3.7 or higher, Windows only. Internet connection for database fetching. Discord must be running the spoofer only works when Discord is active and scanning processes.
+Windows only. Python 3.10+ if running from source. Internet connection for database fetching. Discord must be running the spoofer only works when Discord is active and scanning processes.
 
 <br/>
 
@@ -96,31 +96,21 @@ pip install -r requirements.txt
 
 ## Usage
 
+Download `orbshacker.exe` from Releases and run it, or from source:
+
 ```bash
 python orbshacker.py
 ```
 
-Or via the package entry point:
+**Library** searches Discord's list of detectable games. Pick a game, optionally pick a different process name, press Start.
 
-```bash
-python -m orbshacker
-```
+**Steam** is for quests that also check for a Steam download. Search the store, pick the exact app (demos have their own App ID), check the executable, press Start.
 
-### Menu options
+**Manual** fakes any process name you type, including subfolders (`Binaries/Win64/Game.exe`).
 
-`1` Search Discord database by name or abbreviation
+**Settings** sets the output folder, timer length and cleanup behaviour.
 
-`2` Manual mode, enter a custom executable name
-
-`3` Steam special quest mode
-
-`4` Credits and project info
-
-`5` Exit
-
-### Completing all quests in 15 minutes
-
-Launch the tool. Select your first game. After the process is launched, press Enter to return to the main menu. Select another game. Repeat as many times as needed no need to open multiple windows. Every fake process runs in parallel. Discord detects all of them simultaneously. Wait 15 minutes. Close everything when done.
+Ctrl+1 to Ctrl+4 switch tabs. In Library, type, press Enter or Down to jump into the results, Enter again to start.
 
 <br/>
 
@@ -138,37 +128,36 @@ Steam Quest Mode adds a layer: it generates a fake `appmanifest_<appid>.acf` in 
 
 ```
 orbshacker/
-├── orbshacker.py          Main entry point
+├── orbshacker.py          Entry point (GUI, or the timer when run as a fake)
 ├── orbshacker/
-│   ├── __init__.py        Version and author metadata
-│   ├── __main__.py        Package entry point, --timer-mode support
-│   ├── config.py          Centralized configuration with settings.py overrides
-│   ├── faker.py           Fake executable creation and launch logic
-│   ├── discord_db.py      Game database loading, search, and selection
-│   ├── steam.py           Steam registry helpers and manifest generation
-│   ├── updater.py         Auto-update from GitHub releases
-│   ├── net.py             HTTP helpers
-│   ├── ui.py              Terminal colors, animations, prompts
-│   └── errors.py          Custom exception hierarchy
-├── tests/                 pytest coverage for pure helpers
-├── settings.py            User-editable configuration
-├── requirements.txt
-└── .github/
-    └── workflows/
-        └── release.yml    PyInstaller build and GitHub Release automation
+│   ├── gui.py             Desktop interface (tkinter)
+│   ├── config.py          Settings (JSON, validated) and constants
+│   ├── faker.py           Creating, launching and cleaning up fakes
+│   ├── timer.py           What a fake process runs: countdown + self-cleanup
+│   ├── discord_db.py      Discord detectable-games database and search
+│   ├── steam.py           Steam registry, store search, appmanifest
+│   ├── net.py             HTTPS JSON fetch with size limits
+│   ├── path_utils.py      Windows path sanitising
+│   └── errors.py          Exceptions
+├── assets/                App icon
+├── tools/make_icon.py     Regenerates the icon
+├── tests/                 pytest
+└── build.py               Local PyInstaller build
 ```
 
 <br/>
 
 ## Configuration
 
-User-editable values live in `settings.py` at the project root. The file is loaded at startup and overrides any default from `orbshacker/config.py`. Runtime preferences and API timeouts go there. The application version comes from the git tag used for the build and is not user-configurable; changing it manually would break update detection.
+Settings are edited in the app and stored as JSON in `%APPDATA%\orbshacker\settings.json`. The file is data only: values are type-checked and clamped, and nothing is ever imported or executed from it.
 
 <br/>
 
-## Auto-updater
+## Updates
 
-When a new version tag is pushed, GitHub Actions builds a standalone Windows executable using PyInstaller and publishes it as a GitHub Release. The tool checks for updates on launch, downloads the new binary, swaps it in place, and restarts automatically. No Python installation needed to run the distributed executable.
+There is no auto-updater. The app never downloads or replaces executables. Pushing a `vX.Y.Z` tag builds `orbshacker.exe` on GitHub Actions and attaches it, with a SHA-256 checksum, to a release. Update by downloading a new release yourself.
+
+To build locally: `pip install -r requirements.txt pyinstaller` then `python build.py`.
 
 <br/>
 
