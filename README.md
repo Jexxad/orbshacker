@@ -104,6 +104,8 @@ python orbshacker.py
 
 **Library** searches Discord's list of detectable games. Pick a game, optionally pick a different process name, press Start.
 
+**Favorites** holds games you starred in Library. **Start all** runs them together; **Play in order** runs them one after another, each for the timer length. **Import**/**Export** move the list as JSON.
+
 **Steam** is for quests that also check for a Steam download. Search the store, pick the exact app (demos have their own App ID), check the executable, press Start.
 
 **Manual** fakes any process name you type, including subfolders (`Binaries/Win64/Game.exe`).

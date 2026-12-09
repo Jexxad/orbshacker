@@ -4,6 +4,7 @@ gui.py – desktop interface.
 
 from __future__ import annotations
 
+import json
 import os
 import queue
 import subprocess
@@ -587,6 +588,14 @@ class App:
         self.fav_remove.pack(side="right", padx=(0, self.px(10)))
         self.fav_all = Btn(bar, self, "Start all", self._fav_start_all)
         self.fav_all.pack(side="left")
+        self.fav_play = Btn(bar, self, "Play in order", self._fav_play)
+        self.fav_play.pack(side="left", padx=(self.px(10), 0))
+        self.playlist: list = []
+        self.playlist_session: FakeSession | None = None
+        self.playlist_run = 0  # bumped on start/stop so stale callbacks are ignored
+        Btn(bar, self, "Import", self._fav_import, kind="quiet").pack(side="left", padx=(self.px(10), 0))
+        self.fav_export = Btn(bar, self, "Export", self._fav_export, kind="quiet")
+        self.fav_export.pack(side="left")
         self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
         self.fav_tree.bind("<<TreeviewSelect>>", lambda e: self._fav_buttons(), add="+")
         self.fav_tree.bind("<Double-1>", lambda e: self._fav_start())
@@ -612,6 +621,8 @@ class App:
         self.fav_start.set_enabled(on)
         self.fav_remove.set_enabled(on)
         self.fav_all.set_enabled(bool(self.settings.favorites))
+        self.fav_play.set_enabled(bool(self.settings.favorites) or self.playlist_active)
+        self.fav_export.set_enabled(bool(self.settings.favorites))
 
     def _fav_start(self):
         fav = self._fav_selected()
@@ -625,6 +636,94 @@ class App:
             if target not in running:  # skip quietly instead of a status warning per game
                 running.add(target)
                 self.start_fake(target, fav["name"], self.settings.chosen_folder)
+
+    # Playlist: each favorite runs for the timer length, then the next one starts.
+    @property
+    def playlist_active(self) -> bool:
+        return bool(self.playlist or self.playlist_session) or getattr(self, "_playlist_starting", False)
+
+    def _fav_play(self):
+        if self.playlist_active:
+            self._playlist_end("Playlist stopped.", stop_current=True)
+            return
+        self.playlist_run += 1
+        self.playlist = list(self.settings.favorites)
+        self.fav_play.config(text="Stop playlist")
+        self._playlist_next()
+
+    def _playlist_end(self, msg: str, stop_current: bool = False):
+        s = self.playlist_session
+        self.playlist_run += 1
+        self.playlist, self.playlist_session, self._playlist_starting = [], None, False
+        if stop_current and s:
+            self.faker.stop(s, delete=True)
+            self._render_side()
+        self.fav_play.config(text="Play in order")
+        self._fav_buttons()
+        self.status(msg)
+
+    def _playlist_next(self):
+        if not self.playlist:
+            self._playlist_end("Playlist finished.")
+            return
+        total = len(self.settings.favorites)
+        fav = self.playlist.pop(0)
+        pos = total - len(self.playlist)
+        target = self.faker.target_for(fav["exe"])
+        run = self.playlist_run
+        self._playlist_starting = True
+
+        def work():
+            s = self.faker.create(target, fav["name"], self.settings.chosen_folder)
+            self.faker.launch(s)
+            return s
+
+        def ok(s):
+            if run != self.playlist_run:  # playlist was stopped meanwhile
+                self.faker.stop(s, delete=True)
+                return
+            self._playlist_starting = False
+            self.playlist_session = s
+            self._render_side()
+            self.status(f"Playlist {pos}/{total}: {fav['name']} for {s.minutes} min.")
+
+        def fail(e):
+            if run == self.playlist_run:
+                self._playlist_starting = False
+                self._failed(e)
+                self._playlist_next()
+
+        self.bg(work, ok, fail)
+
+    def _fav_export(self):
+        p = filedialog.asksaveasfilename(title="Export favorites", defaultextension=".json",
+                                         initialfile="orbshacker-favorites.json",
+                                         filetypes=[("JSON", "*.json")])
+        if not p:
+            return
+        try:
+            Path(p).write_text(json.dumps({"favorites": self.settings.favorites}, indent=2), encoding="utf-8")
+            self.status(f"Exported {len(self.settings.favorites)} favorites to {p}.")
+        except OSError as e:
+            self.status(f"Couldn't export: {e}", DANGER)
+
+    def _fav_import(self):
+        p = filedialog.askopenfilename(title="Import favorites", filetypes=[("JSON", "*.json")])
+        if not p:
+            return
+        try:
+            if Path(p).stat().st_size > 1024 * 1024:
+                raise ValueError("file is too large")
+            raw = json.loads(Path(p).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            self.status(f"Couldn't import: {e}", DANGER)
+            return
+        # Same validation as the settings file; accepts {"favorites": [...]} or a bare list.
+        new = Settings.from_dict({"favorites": raw.get("favorites") if isinstance(raw, dict) else raw}).favorites
+        favs = list(self.settings.favorites)
+        added = [f for f in new if f not in favs]
+        self._set_favs(favs + added)
+        self.status(f"Imported {len(added)} new favorite{'s' * (len(added) != 1)}.")
 
     def _fav_remove(self):
         fav = self._fav_selected()
@@ -996,6 +1095,8 @@ class App:
             self.status(f"Stopped {s.exe_path.name} and removed its files.")
 
     def _stop_all(self):
+        if self.playlist_active:
+            self._playlist_end("Playlist stopped.")
         n = len(self.faker.sessions)
         left = self.faker.stop_all(delete=True)
         self._render_side()
@@ -1003,6 +1104,12 @@ class App:
                     WARN if left else MUTED)
 
     def _tick(self):
+        s = self.playlist_session
+        if s and (not s.running or s.remaining == 0):
+            # Time's up (or the user pressed ✕): move on to the next game.
+            self.playlist_session = None
+            self.faker.stop(s, delete=self.settings.auto_delete)
+            self._playlist_next()
         for s in list(self.faker.sessions):
             if s.process is not None and not s.running:
                 # Process ended on its own (timer finished or window closed).
