@@ -585,6 +585,8 @@ class App:
         self.fav_start.pack(side="right")
         self.fav_remove = Btn(bar, self, "Remove", self._fav_remove)
         self.fav_remove.pack(side="right", padx=(0, self.px(10)))
+        self.fav_all = Btn(bar, self, "Start all", self._fav_start_all)
+        self.fav_all.pack(side="left")
         self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
         self.fav_tree.bind("<<TreeviewSelect>>", lambda e: self._fav_buttons(), add="+")
         self.fav_tree.bind("<Double-1>", lambda e: self._fav_start())
@@ -609,11 +611,20 @@ class App:
         on = self._fav_selected() is not None
         self.fav_start.set_enabled(on)
         self.fav_remove.set_enabled(on)
+        self.fav_all.set_enabled(bool(self.settings.favorites))
 
     def _fav_start(self):
         fav = self._fav_selected()
         if fav:
             self.start_fake(self.faker.target_for(fav["exe"]), fav["name"], self.settings.chosen_folder)
+
+    def _fav_start_all(self):
+        running = {s.exe_path for s in self.faker.sessions if s.running}
+        for fav in self.settings.favorites:
+            target = self.faker.target_for(fav["exe"])
+            if target not in running:  # skip quietly instead of a status warning per game
+                running.add(target)
+                self.start_fake(target, fav["name"], self.settings.chosen_folder)
 
     def _fav_remove(self):
         fav = self._fav_selected()
