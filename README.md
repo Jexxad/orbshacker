@@ -12,7 +12,8 @@ Discord decides you're playing a game by checking your running process names. or
 
 ## Features
 
-- **Library**: search all 25k+ games Discord can detect, by name or alias. Pick the process and press Start.
+- **Library**: shows Discord's trending games until you search. Search all 25k+ games Discord can detect, by name or alias. Pick the process and press Start.
+- **Multiselect** in Library and Favorites: Shift+click or Shift+↑/↓, then Start or Favorite them all at once.
 - **Favorites**: star games to keep them in a list.
   - **Start all** runs them all at once.
   - **Play in order** runs them one after another, each for the timer length.

@@ -103,3 +103,14 @@ class TestFilterWin32Exes:
         exes = db.get_all_executables(games[0])
         assert exes == ["GameSpecial/Bin/Launch.exe"]
 
+
+
+def test_parse_trending_reads_ranked_itemlist():
+    from orbshacker.discord_db import parse_trending
+    html = ('<script type="application/ld+json">{"@graph":[{"@type":"CollectionPage","mainEntity":'
+            '{"@type":"ItemList","itemListElement":['
+            '{"position":2,"item":{"name":"B","identifier":"22"}},'
+            '{"position":1,"item":{"name":"A","identifier":"11"}}]}}]}</script>'
+            '<script type="application/ld+json">not json</script>')
+    assert parse_trending(html) == [("11", "A"), ("22", "B")]
+    assert parse_trending("<html>no data</html>") == []

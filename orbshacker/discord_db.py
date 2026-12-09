@@ -4,11 +4,13 @@ discord_db.py – Discord detectable-games database.
 
 from __future__ import annotations
 
+import json
+import re
 from typing import TypedDict
 
 from . import config
 from .errors import DatabaseLoadError, NetworkError
-from .net import fetch_json
+from .net import fetch_json, fetch_text
 from .path_utils import sanitize_relative_path
 
 
@@ -42,6 +44,35 @@ def _clean_games(raw: object) -> list[GameRecord]:
     return games
 
 
+def parse_trending(html: str) -> list[tuple[str, str]]:
+    """(application id, name) pairs from the trending page's schema.org ItemList, in rank order."""
+    found: list[tuple[int, str, str]] = []
+    stack: list = []
+    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S):
+        try:
+            stack.append(json.loads(block))
+        except ValueError:
+            continue
+    while stack:
+        node = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            if node.get("@type") == "ItemList":
+                for el in node.get("itemListElement") or []:
+                    item = el.get("item") if isinstance(el, dict) else None
+                    if isinstance(item, dict) and isinstance(item.get("name"), str):
+                        pos = el.get("position") if isinstance(el.get("position"), int) else len(found) + 1
+                        found.append((pos, str(item.get("identifier", "")), item["name"]))
+            else:
+                stack.extend(node.values())
+    return [(gid, name) for _, gid, name in sorted(found)]
+
+
+def fetch_trending() -> list[tuple[str, str]]:
+    return parse_trending(fetch_text(config.TRENDING_URL, headers=config.DISCORD_HEADERS))
+
+
 class DiscordGamesDB:
     """Loads and searches the Discord-detectable games database."""
 
@@ -61,6 +92,11 @@ class DiscordGamesDB:
             except (NetworkError, DatabaseLoadError) as e:
                 errors.append(str(e))
         raise DatabaseLoadError("Could not load the games database. " + " | ".join(errors))
+
+    def by_id(self, game_id: str) -> GameRecord | None:
+        if not hasattr(self, "_ids"):
+            self._ids = {g.get("id"): g for g in self.games}
+        return self._ids.get(game_id)
 
     def search_games(self, query: str, limit: int = config.MAX_SEARCH_RESULTS) -> list[GameRecord]:
         q = query.strip().lower()

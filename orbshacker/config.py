@@ -26,6 +26,7 @@ GITHUB_BACKUP_URL = (
     "https://gist.githubusercontent.com/Cynosphere/"
     "c1e77f77f0e565ddaac2822977961e76/raw/gameslist.json"
 )
+TRENDING_URL = "https://discord.com/trending-games/"
 STEAMCMD_API_URL = "https://api.steamcmd.net/v1/info"
 STEAM_STORE_SEARCH_URL = "https://store.steampowered.com/api/storesearch"
 

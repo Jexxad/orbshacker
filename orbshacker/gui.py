@@ -18,7 +18,7 @@ from tkinter import filedialog, ttk
 
 from . import config
 from .config import Settings
-from .discord_db import DiscordGamesDB
+from .discord_db import DiscordGamesDB, fetch_trending
 from .errors import OrbshackerError
 from .faker import FakeSession, GameFaker
 from .path_utils import sanitize_path_segment, sanitize_relative_path
@@ -294,11 +294,11 @@ class App:
         s.layout("Orb.Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
             ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
 
-    def _tree(self, parent, columns: list[tuple[str, str, int, bool]]) -> ttk.Treeview:
+    def _tree(self, parent, columns: list[tuple[str, str, int, bool]], selectmode="browse") -> ttk.Treeview:
         wrap = tk.Frame(parent, bg=BG)
         wrap.pack(fill="both", expand=True)
         tree = ttk.Treeview(wrap, style="Orb.Treeview", columns=[c[0] for c in columns],
-                            show="headings", selectmode="browse")
+                            show="headings", selectmode=selectmode)
         for cid, title, width, stretch in columns:
             tree.heading(cid, text=title.upper(), anchor="w")
             tree.column(cid, width=self.px(width), stretch=stretch, anchor="w")
@@ -328,6 +328,33 @@ class App:
         tree.bind("<Motion>", motion)
         tree.bind("<Leave>", leave)
         tree.bind("<<TreeviewSelect>>", lambda e: leave(e), add="+")
+        if selectmode == "extended":
+            # ttk has Shift+click range select but no Shift+arrow; add it.
+            def shift_move(step):
+                kids = tree.get_children()
+                if not kids:
+                    return "break"
+                cur = tree.focus() if tree.focus() in kids else kids[0]
+                anchor = state.get("anchor")
+                if anchor not in kids:
+                    sel = [kids.index(s) for s in tree.selection()] or [kids.index(cur)]
+                    c = kids.index(cur)
+                    anchor = kids[max(sel, key=lambda i: abs(i - c))]
+                state["anchor"] = anchor
+                i = max(0, min(len(kids) - 1, kids.index(cur) + step))
+                a = kids.index(anchor)
+                tree.selection_set(kids[min(a, i):max(a, i) + 1])
+                tree.focus(kids[i])
+                tree.see(kids[i])
+                return "break"
+
+            def reset_anchor(_e=None):
+                state["anchor"] = None
+
+            tree.bind("<Shift-Up>", lambda e: shift_move(-1))
+            tree.bind("<Shift-Down>", lambda e: shift_move(1))
+            for seq in ("<Up>", "<Down>", "<ButtonPress-1>"):
+                tree.bind(seq, lambda e: None if e.state & 1 else reset_anchor(), add="+")
         tree.empty = tk.Label(wrap, text="", bg=BG, fg=FAINT, font=self.f_ui, justify="center")
         return tree
 
@@ -454,12 +481,14 @@ class App:
         self.lib_detail.pack(fill="x", side="bottom", pady=(self.px(14), 0))
         mid = tk.Frame(f, bg=BG)
         mid.pack(fill="both", expand=True, pady=(self.px(14), 0))
-        self.lib_tree = self._tree(mid, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
+        self.lib_tree = self._tree(mid, [("name", "Game", 300, True), ("exe", "Process", 240, False)], "extended")
         self.lib_tree.bind("<<TreeviewSelect>>", lambda e: self._lib_select(), add="+")
         self.lib_tree.bind("<Double-1>", lambda e: self._lib_start())
         self.lib_tree.bind("<Return>", lambda e: self._lib_start())
         self._tree_empty(self.lib_tree, "Loading the games database…")
         self.lib_results: list = []
+        self.lib_sel: list = []
+        self.trending: list = []
         self.lib_game = None
         self.lib_exe: str | None = None
         self._lib_after = None
@@ -484,12 +513,16 @@ class App:
         tree.delete(*tree.get_children())
         if not self.db:
             return
+        if len(self.lib_sel) > 1:
+            self.lib_sel = []
+            self._render_lib_detail()
         q = self.lib_search.get().strip()
-        if not q:
+        self.lib_count.config(text="" if q or not self.trending else "Trending on Discord")
+        if not q and not self.trending:
             self.lib_results = []
             self._tree_empty(tree, "Type to search the games Discord can detect.")
             return
-        self.lib_results = self.db.search_games(q)
+        self.lib_results = self.db.search_games(q) if q else self.trending
         if not self.lib_results:
             self._tree_empty(tree, f"Nothing matches “{q}”.\nTry an abbreviation, or use Manual.")
             return
@@ -502,7 +535,11 @@ class App:
         sel = self.lib_tree.selection()
         if not sel or not self.db:
             return
-        g = self.lib_results[int(sel[0])]
+        self.lib_sel = [self.lib_results[int(i)] for i in sel]
+        if len(self.lib_sel) > 1:
+            self._render_lib_detail()
+            return
+        g = self.lib_sel[0]
         self.lib_game = g
         exes = self.db.get_all_executables(g)
         self.lib_exe = exes[0] if exes else None
@@ -513,6 +550,16 @@ class App:
         for w in d.winfo_children():
             w.destroy()
         tk.Frame(d, bg=LINE, height=1).pack(fill="x", pady=(0, self.px(14)))
+        if len(self.lib_sel) > 1:
+            row = tk.Frame(d, bg=BG)
+            row.pack(fill="x")
+            tk.Label(row, text=f"{len(self.lib_sel)} games selected", bg=BG, fg=TEXT, font=self.f_title,
+                     anchor="w").pack(side="left")
+            Btn(row, self, "Start all", self._lib_start, kind="primary").pack(side="right")
+            Btn(row, self, "☆ Favorite all", self._lib_fav_many, kind="quiet").pack(side="right", padx=(0, self.px(10)))
+            tk.Label(d, text="Each uses its main process. Games with no Windows process are skipped.",
+                     bg=BG, fg=FAINT, font=self.f_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
+            return
         g = self.lib_game
         if not g:
             tk.Label(d, text="Select a game to see the process it will fake.", bg=BG, fg=FAINT,
@@ -557,7 +604,32 @@ class App:
         self.lib_exe = exe
         self._render_lib_detail()
 
+    def _lib_picks(self) -> list[tuple[str, str]]:
+        """(name, exe) for every selected game that has a Windows process."""
+        out = []
+        for g in self.lib_sel:
+            exe = self.db.get_win32_executable(g) or next(iter(self.db.get_all_executables(g)), None)
+            if exe:
+                out.append((g.get("name", exe), exe))
+        return out
+
+    def _lib_fav_many(self):
+        new = [{"name": n, "exe": e} for n, e in self._lib_picks()]
+        self._set_favs(self.settings.favorites + [f for f in new if f not in self.settings.favorites])
+        self.status(f"Added {len(new)} games to favorites.")
+
+    def _start_many(self, pairs: list[tuple[str, str]]):
+        running = {s.exe_path for s in self.faker.sessions if s.running}
+        for name, exe in pairs:
+            target = self.faker.target_for(exe)
+            if target not in running:  # skip quietly instead of a status warning per game
+                running.add(target)
+                self.start_fake(target, name, self.settings.chosen_folder)
+
     def _lib_start(self):
+        if len(self.lib_sel) > 1:
+            self._start_many(self._lib_picks())
+            return
         if not self.lib_game or not self.lib_exe:
             return
         self.start_fake(self.faker.target_for(self.lib_exe), self.lib_game.get("name", self.lib_exe),
@@ -599,7 +671,7 @@ class App:
         self.fav_export.pack(side="left")
         self.fav_shuffle = Btn(bar, self, "Shuffle", self._fav_shuffle, kind="quiet")
         self.fav_shuffle.pack(side="left")
-        self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
+        self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)], "extended")
         self.fav_tree.bind("<<TreeviewSelect>>", lambda e: self._fav_buttons(), add="+")
         self.fav_tree.bind("<Double-1>", lambda e: self._fav_start())
         self.fav_tree.bind("<Return>", lambda e: self._fav_start())
@@ -621,11 +693,10 @@ class App:
         self._fav_buttons()
 
     def _fav_selected(self):
-        sel = self.fav_tree.selection()
-        return self.settings.favorites[int(sel[0])] if sel else None
+        return [self.settings.favorites[int(i)] for i in self.fav_tree.selection()]
 
     def _fav_buttons(self):
-        on = self._fav_selected() is not None
+        on = bool(self._fav_selected())
         self.fav_start.set_enabled(on)
         self.fav_remove.set_enabled(on)
         self.fav_all.set_enabled(bool(self.settings.favorites))
@@ -634,17 +705,10 @@ class App:
         self.fav_shuffle.set_enabled(len(self.settings.favorites) > 1)
 
     def _fav_start(self):
-        fav = self._fav_selected()
-        if fav:
-            self.start_fake(self.faker.target_for(fav["exe"]), fav["name"], self.settings.chosen_folder)
+        self._start_many([(f["name"], f["exe"]) for f in self._fav_selected()])
 
     def _fav_start_all(self):
-        running = {s.exe_path for s in self.faker.sessions if s.running}
-        for fav in self.settings.favorites:
-            target = self.faker.target_for(fav["exe"])
-            if target not in running:  # skip quietly instead of a status warning per game
-                running.add(target)
-                self.start_fake(target, fav["name"], self.settings.chosen_folder)
+        self._start_many([(f["name"], f["exe"]) for f in self.settings.favorites])
 
     # Playlist: each favorite runs for the timer length, then the next one starts.
     @property
@@ -762,9 +826,9 @@ class App:
         self.status(f"Imported {len(added)} new favorite{'s' * (len(added) != 1)}.")
 
     def _fav_remove(self):
-        fav = self._fav_selected()
-        if fav:
-            self._set_favs([f for f in self.settings.favorites if f != fav])
+        sel = self._fav_selected()
+        if sel:
+            self._set_favs([f for f in self.settings.favorites if f not in sel])
 
     # ── steam ─────────────────────────────────────────────────────────────────
     def _build_steam(self, f: tk.Frame):
@@ -1189,6 +1253,12 @@ class App:
         msg = str(e) if isinstance(e, OrbshackerError) else f"{type(e).__name__}: {e}"
         self.status(msg, DANGER)
 
+    def _trending_loaded(self, pairs: list[tuple[str, str]]):
+        self.trending = [self.db.by_id(gid) or {"id": gid, "name": name, "executables": []}
+                         for gid, name in pairs]
+        if not self.lib_search.get().strip():
+            self._lib_search()
+
     # ── database ──────────────────────────────────────────────────────────────
     def load_db(self):
         self.db_retry.pack_forget()
@@ -1199,8 +1269,8 @@ class App:
             self.db = db
             self._dot(self.db_dot, ACCENT)
             self.db_label.config(text=f"{len(db.games):,} games · {db.source}")
-            self.lib_count.config(text="")
             self._lib_search()
+            self.bg(fetch_trending, self._trending_loaded, lambda e: None)  # optional; library works without it
 
         def fail(e):
             self._dot(self.db_dot, DANGER)
