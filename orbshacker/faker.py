@@ -144,7 +144,7 @@ class GameFaker:
         session.files.extend(extra_files or [])
 
         baked = {
-            "label": target.name,
+            "label": label,
             "minutes": s.timer_minutes,
             "auto_delete": s.auto_delete,
             "auto_close": s.auto_close,

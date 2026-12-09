@@ -92,9 +92,10 @@ def _faker(tmp_path, frozen: bool) -> GameFaker:
 
 def test_frozen_copy_gets_baked_config(tmp_path):
     f = _faker(tmp_path, frozen=True)
-    s = f.create_fake_game("Bin/Game.exe")
+    s = f.create_fake_game("Bin/Game.exe", "PUBG")
     baked = read_baked_config(s.exe_path)
     assert baked["minutes"] == 25
+    assert baked["label"] == "PUBG"
     assert baked["auto_close"] is True
     assert str(s.exe_path) in baked["files"]
     assert str(tmp_path / "Win64") in baked["dirs"]

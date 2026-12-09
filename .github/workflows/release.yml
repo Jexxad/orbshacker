@@ -56,7 +56,7 @@ jobs:
 
       - name: Checksum
         shell: bash
-        run: sha256sum dist/orbshacker.exe | tee dist/orbshacker.exe.sha256
+        run: cd dist && sha256sum orbshacker.exe | tee orbshacker.exe.sha256
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2.6.1
