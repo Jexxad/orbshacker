@@ -1075,7 +1075,7 @@ class App:
         foot.pack(fill="x", side="bottom")
         tk.Label(foot, text=f"Settings file  {config.settings_path()}", bg=BG, fg=FAINT,
                  font=self.f_mono_small, anchor="w").pack(fill="x")
-        tk.Label(foot, text=f"orbshacker {config.VERSION} · GPL-3.0 · "
+        tk.Label(foot, text=f"orbshacker {config.VERSION} · {config.DEVELOPER} · GPL-3.0 · "
                             "use at your own risk, this breaks Discord's ToS",
                  bg=BG, fg=FAINT, font=self.f_small, anchor="w").pack(fill="x", pady=(self.px(4), 0))
 

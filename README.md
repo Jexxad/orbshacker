@@ -64,3 +64,7 @@ Pushing a `vX.Y.Z` tag builds the exe on GitHub Actions and publishes a release.
 This tool breaks Discord's Terms of Service, so your account could be banned. Educational use only.
 
 GPL-3.0, see [LICENSE](LICENSE).
+
+## Credits
+
+Original project by **Strykey**, **Daniel Pires** and **Pannenkoekisus**.
