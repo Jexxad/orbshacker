@@ -18,7 +18,6 @@ from . import _version as _build_version
 from .path_utils import sanitize_relative_path
 
 VERSION = str(getattr(_build_version, "VERSION", "0.0.0"))
-DEVELOPER = "Strykey / Daniel Pires / Pannenkoekisus"
 
 # ── Network endpoints ─────────────────────────────────────────────────────────
 DISCORD_API_URL = "https://discord.com/api/v9/applications/detectable"

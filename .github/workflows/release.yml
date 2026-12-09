@@ -45,9 +45,14 @@ jobs:
           VERSION="${{ steps.tag.outputs.TAG_NAME }}"
           printf 'VERSION = "%s"\n' "${VERSION#v}" > orbshacker/_version.py
 
+      - name: Build Rust fake
+        run: |
+          cargo test --release --manifest-path fake/Cargo.toml
+          cargo build --release --manifest-path fake/Cargo.toml
+
       - name: Build executable
         run: |
-          pyinstaller --noconfirm --onefile --noconsole --name orbshacker --icon assets/orbshacker.ico --add-data "assets/orbshacker.ico;assets" --exclude-module pytest orbshacker.py
+          pyinstaller --noconfirm --onefile --noconsole --name orbshacker --icon assets/orbshacker.ico --add-data "assets/orbshacker.ico;assets" --add-data "fake/target/release/orbfake.exe;." --exclude-module pytest orbshacker.py
 
       - name: Checksum
         shell: bash

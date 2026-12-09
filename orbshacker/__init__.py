@@ -4,7 +4,6 @@ orbshacker – Discord Orb Quest Faker.
 EDUCATIONAL PURPOSES ONLY.
 """
 
-from .config import DEVELOPER, VERSION
+from .config import VERSION
 
 __version__ = VERSION
-__author__ = DEVELOPER

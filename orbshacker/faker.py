@@ -47,6 +47,15 @@ def _find_source_exe() -> Path:
     return Path(sys.executable)
 
 
+def _native_fake() -> Path | None:
+    """The tiny Rust fake (fake/), bundled in the built exe or built locally with cargo."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    for p in (base / "orbfake.exe", base / "fake" / "target" / "release" / "orbfake.exe"):
+        if p.is_file():
+            return p
+    return None
+
+
 _ids = itertools.count(1)
 
 
@@ -75,8 +84,10 @@ class FakeSession:
 class GameFaker:
     def __init__(self, settings: Settings | None = None):
         self.settings = settings or config.load_settings()
-        self._frozen = _is_frozen()
-        self._source_exe = _find_source_exe()
+        native = _native_fake()
+        # _baked: copies get their config appended to the exe and run on their own.
+        self._baked = bool(native) or _is_frozen()
+        self._source_exe = native or _find_source_exe()
         self.sessions: list[FakeSession] = []
 
     # ── paths ─────────────────────────────────────────────────────────────────
@@ -91,7 +102,7 @@ class GameFaker:
 
     def _is_ours(self, path: Path) -> bool:
         """True if *path* is a fake created by orbshacker (safe to replace)."""
-        if self._frozen:
+        if self._baked:
             return config.read_baked_config(path) is not None
         try:
             return (self._timer_script_for(path).exists()
@@ -140,7 +151,7 @@ class GameFaker:
             "files": [],
             "dirs": [str(d) for d in new_dirs],
         }
-        if self._frozen:
+        if self._baked:
             baked["files"] = [str(f) for f in session.files]
             with open(target, "ab") as f:
                 f.write(config.BAKED_MARKER + json.dumps(baked).encode("utf-8") + config.BAKED_MARKER)
@@ -162,7 +173,7 @@ class GameFaker:
     # ── launch / stop ─────────────────────────────────────────────────────────
     def launch(self, session: FakeSession) -> None:
         exe = session.exe_path
-        if self._frozen:
+        if self._baked:
             args = [str(exe)]
             env = None
         else:

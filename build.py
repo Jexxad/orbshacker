@@ -33,6 +33,13 @@ def main() -> None:
         version_file.write_text(f'VERSION = "{version}"\n', encoding="utf-8")
     print(f"[*] version: {version_file.read_text(encoding='utf-8').strip()}")
 
+    fake = ROOT / "fake" / "target" / "release" / "orbfake.exe"
+    try:
+        subprocess.run(["cargo", "build", "--release"], check=True, cwd=ROOT / "fake")
+    except (OSError, subprocess.CalledProcessError):
+        print("[!] Rust fake didn't build; fakes will be full copies of orbshacker.exe (~50 MB RAM each).")
+    extra = ["--add-data", f"{fake};."] if fake.is_file() else []
+
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--onefile", "--noconsole",
@@ -40,6 +47,7 @@ def main() -> None:
         "--icon", str(ROOT / "assets" / "orbshacker.ico"),
         "--add-data", f"{ROOT / 'assets' / 'orbshacker.ico'};assets",
         "--exclude-module", "pytest",
+        *extra,
         str(ROOT / "orbshacker.py"),
     ]
     print("[*] " + " ".join(cmd))

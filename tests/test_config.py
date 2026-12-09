@@ -86,7 +86,7 @@ def _faker(tmp_path, frozen: bool) -> GameFaker:
     src.write_bytes(b"MZ fake interpreter")
     f = GameFaker(Settings(chosen_folder=tmp_path, timer_minutes=25))
     f._source_exe = src
-    f._frozen = frozen
+    f._baked = frozen
     return f
 
 
