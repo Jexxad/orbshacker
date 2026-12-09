@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import random
 import subprocess
 import sys
 import threading
@@ -596,11 +597,18 @@ class App:
         Btn(bar, self, "Import", self._fav_import, kind="quiet").pack(side="left", padx=(self.px(10), 0))
         self.fav_export = Btn(bar, self, "Export", self._fav_export, kind="quiet")
         self.fav_export.pack(side="left")
+        self.fav_shuffle = Btn(bar, self, "Shuffle", self._fav_shuffle, kind="quiet")
+        self.fav_shuffle.pack(side="left")
         self.fav_tree = self._tree(f, [("name", "Game", 300, True), ("exe", "Process", 240, False)])
         self.fav_tree.bind("<<TreeviewSelect>>", lambda e: self._fav_buttons(), add="+")
         self.fav_tree.bind("<Double-1>", lambda e: self._fav_start())
         self.fav_tree.bind("<Return>", lambda e: self._fav_start())
         self.fav_tree.bind("<Delete>", lambda e: self._fav_remove())
+        self.fav_tree.bind("<ButtonPress-1>", lambda e: setattr(self, "_fav_grab", self.fav_tree.identify_row(e.y)), add="+")
+        self.fav_tree.bind("<B1-Motion>", self._fav_drag, add="+")
+        self.fav_tree.bind("<ButtonRelease-1>", self._fav_drop, add="+")
+        self._fav_dragging = None
+        self._fav_grab = None
         self._fav_refresh()
 
     def _fav_refresh(self):
@@ -623,6 +631,7 @@ class App:
         self.fav_all.set_enabled(bool(self.settings.favorites))
         self.fav_play.set_enabled(bool(self.settings.favorites) or self.playlist_active)
         self.fav_export.set_enabled(bool(self.settings.favorites))
+        self.fav_shuffle.set_enabled(len(self.settings.favorites) > 1)
 
     def _fav_start(self):
         fav = self._fav_selected()
@@ -694,6 +703,33 @@ class App:
                 self._playlist_next()
 
         self.bg(work, ok, fail)
+
+    def _fav_drag(self, e):
+        t = self.fav_tree
+        item = self._fav_grab
+        over = t.identify_row(e.y)
+        if not item or not over or over == item:
+            return
+        self._fav_dragging = item
+        t.config(cursor="sb_v_double_arrow")
+        t.move(item, "", t.index(over))  # live preview; saved on drop
+
+    def _fav_drop(self, _e):
+        item, self._fav_dragging, self._fav_grab = self._fav_dragging, None, None
+        if not item:
+            return
+        t = self.fav_tree
+        t.config(cursor="")
+        order = [self.settings.favorites[int(i)] for i in t.get_children()]
+        new_index = t.index(item)
+        self._set_favs(order)
+        t.selection_set(str(new_index))
+
+    def _fav_shuffle(self):
+        favs = list(self.settings.favorites)
+        random.shuffle(favs)
+        self._set_favs(favs)
+        self.status("Favorites shuffled.")
 
     def _fav_export(self):
         p = filedialog.asksaveasfilename(title="Export favorites", defaultextension=".json",
