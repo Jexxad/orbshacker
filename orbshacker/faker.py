@@ -136,6 +136,7 @@ class GameFaker:
             "label": target.name,
             "minutes": s.timer_minutes,
             "auto_delete": s.auto_delete,
+            "auto_close": s.auto_close,
             "files": [],
             "dirs": [str(d) for d in new_dirs],
         }

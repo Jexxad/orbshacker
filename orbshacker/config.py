@@ -68,6 +68,7 @@ def _default_folder() -> Path:
 class Settings:
     chosen_folder: Path = field(default_factory=_default_folder)
     auto_delete: bool = True
+    auto_close: bool = True
     timer_minutes: int = 15
     stop_on_exit: bool = False
 
@@ -84,6 +85,9 @@ class Settings:
         auto = raw.get("auto_delete", raw.get("AUTO_DELETE"))
         if isinstance(auto, bool):
             s.auto_delete = auto
+        close = raw.get("auto_close")
+        if isinstance(close, bool):
+            s.auto_close = close
         minutes = raw.get("timer_minutes", raw.get("TIMER_MINUTES"))
         if isinstance(minutes, int) and not isinstance(minutes, bool):
             s.timer_minutes = max(TIMER_MIN, min(TIMER_MAX, minutes))

@@ -102,6 +102,7 @@ class TimerApp:
                                fg=MUTED, bg=BG, anchor="w")
         self.status.pack(fill="x", padx=22, pady=(10, 0))
 
+        root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(10, lambda: _dark_titlebar(root))
         self._tick()
 
@@ -119,10 +120,18 @@ class TimerApp:
             self.remaining -= 1
             self.root.after(1000, self._tick)
         else:
-            self.status.config(text="done", fg=ACCENT)
+            # Fakes made before auto_close existed closed only when auto_delete was on.
+            auto_close = self.cfg.get("auto_close", self.cfg.get("auto_delete"))
+            self.status.config(text="done" if auto_close else "done · still running, close when ready", fg=ACCENT)
             self.root.update()
-            if self.cfg.get("auto_delete"):
-                self.root.after(1500, self.self_destruct)
+            if auto_close:
+                self.root.after(1500, self.close)
+
+    def close(self):
+        if self.cfg.get("auto_delete"):
+            self.self_destruct()
+        else:
+            self.root.destroy()
 
     def self_destruct(self):
         try:

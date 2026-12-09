@@ -21,7 +21,7 @@ def test_defaults_when_missing(tmp_path):
 
 def test_roundtrip(tmp_path):
     p = tmp_path / "s.json"
-    s = Settings(chosen_folder=tmp_path, auto_delete=False, timer_minutes=30, stop_on_exit=True)
+    s = Settings(chosen_folder=tmp_path, auto_delete=False, auto_close=False, timer_minutes=30, stop_on_exit=True)
     save_settings(s, p)
     assert load_settings(p) == s
 
@@ -85,6 +85,7 @@ def test_frozen_copy_gets_baked_config(tmp_path):
     s = f.create_fake_game("Bin/Game.exe")
     baked = read_baked_config(s.exe_path)
     assert baked["minutes"] == 25
+    assert baked["auto_close"] is True
     assert str(s.exe_path) in baked["files"]
     assert str(tmp_path / "Win64") in baked["dirs"]
 

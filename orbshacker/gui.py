@@ -785,10 +785,14 @@ class App:
         self.set_minutes.entry.bind("<Return>", lambda e: self._apply_minutes())
 
         self._section(f, "Cleanup").pack(fill="x", pady=(self.px(26), 0))
-        Toggle(f, self, "Delete fakes when the timer ends", s.auto_delete,
+        Toggle(f, self, "Auto-Close", s.auto_close,
+               lambda v: self._apply(auto_close=v),
+               "Off: the fake keeps running after the timer ends until you close or stop it."
+               ).pack(fill="x", pady=(self.px(10), 0))
+        Toggle(f, self, "Delete fakes when they close", s.auto_delete,
                lambda v: self._apply(auto_delete=v),
                "Removes the exe, its folder and any Steam manifest it created."
-               ).pack(fill="x", pady=(self.px(10), 0))
+               ).pack(fill="x", pady=(self.px(14), 0))
         Toggle(f, self, "Stop running fakes when orbshacker closes", s.stop_on_exit,
                lambda v: self._apply(stop_on_exit=v),
                "Off: fakes keep counting down after you close this window."
