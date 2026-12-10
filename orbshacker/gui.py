@@ -1127,8 +1127,24 @@ class App:
         self.run_count = tk.Label(head, text="0", bg=SIDE, fg=FAINT, font=self.f_mono_small)
         self.run_count.pack(side="left", padx=(self.px(8), 0))
         self.stop_all_btn = Btn(head, self, "Stop all", self._stop_all, kind="quiet", font=self.f_small)
-        self.run_list = tk.Frame(side, bg=SIDE)
-        self.run_list.pack(fill="both", expand=True)
+        # Rows live in a frame inside a canvas so a long list can scroll with the mouse wheel.
+        cv = tk.Canvas(side, bg=SIDE, highlightthickness=0, bd=0)
+        cv.pack(fill="both", expand=True)
+        self.run_list = tk.Frame(cv, bg=SIDE)
+        win = cv.create_window(0, 0, window=self.run_list, anchor="nw")
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(win, width=e.width))
+        def resized(e):
+            cv.configure(scrollregion=(0, 0, 0, e.height))
+            if e.height <= cv.winfo_height():
+                cv.yview_moveto(0)
+        self.run_list.bind("<Configure>", resized)
+
+        def wheel(e):
+            under = self.root.winfo_containing(e.x_root, e.y_root)
+            if under is not None and (str(under) + ".").startswith(str(side) + ".") \
+                    and self.run_list.winfo_height() > cv.winfo_height():
+                cv.yview_scroll(-3 if e.delta > 0 else 3, "units")
+        self.root.bind_all("<MouseWheel>", wheel, add="+")
         self.run_empty = tk.Label(side, text="Nothing running.\nStart a game and it shows up here.",
                                   bg=SIDE, fg=FAINT, font=self.f_small, justify="left", anchor="nw")
         self.run_rows: dict[int, dict] = {}
