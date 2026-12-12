@@ -28,7 +28,6 @@ from . import steam
 BG      = "#111214"
 SIDE    = "#0d0e10"
 RAISED  = "#1a1b1f"
-_KEY    = "#010203"  # see-through colour for the hover deck
 LINE    = "#25272c"
 LINE_HI = "#3a3d44"
 HOVER   = "#17181b"
@@ -448,8 +447,6 @@ class App:
             lbl.config(fg=TEXT if n == name else MUTED)
             bar.config(bg=TEXT if n == name else BG)
         self.pages[name].tkraise()
-        if getattr(self, "_float", None) is not None:
-            self._float.withdraw()
         focus = {"Library": getattr(self, "lib_search", None), "Steam": getattr(self, "st_search", None),
                  "Manual": getattr(self, "man_field", None)}.get(name)
         if focus:
@@ -487,9 +484,6 @@ class App:
         self.lib_tree = self._tree(mid, [("name", "Game", 300, True), ("exe", "Process", 240, False)], "extended")
         self.lib_tree.bind("<<TreeviewSelect>>", lambda e: self._lib_select(), add="+")
         self.lib_tree.bind("<Double-1>", lambda e: self._lib_start())
-        self._float = None
-        self.lib_tree.bind("<Motion>", self._float_move, add="+")
-        self.lib_tree.bind("<Leave>", self._float_hide, add="+")
         self.lib_tree.bind("<Return>", lambda e: self._lib_start())
         self._tree_empty(self.lib_tree, "Loading the games database…")
         self.lib_results: list = []
@@ -553,7 +547,6 @@ class App:
 
     def _render_lib_detail(self):
         d = self.lib_detail
-        self._render_float()
         for w in d.winfo_children():
             w.destroy()
         tk.Frame(d, bg=LINE, height=1).pack(fill="x", pady=(0, self.px(14)))
@@ -606,65 +599,6 @@ class App:
                      ).pack(side="left")
         tk.Label(d, text=str(self.faker.target_for(self.lib_exe)), bg=BG, fg=FAINT,
                  font=self.f_mono_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
-
-    def _render_float(self):
-        """Multi-selection as a card deck that hovers by the cursor over the game list."""
-        if self._float is not None:
-            self._float.destroy()
-            self._float = None
-        if len(self.lib_sel) < 2:
-            return
-        top = self._float = tk.Toplevel(self.root, bg=_KEY)
-        top.overrideredirect(True)
-        top.attributes("-transparentcolor", _KEY)
-        top.attributes("-topmost", True)
-        top.attributes("-alpha", 0.96)
-        top.withdraw()
-        self._card_stack(top, self.lib_sel)
-        x, y = self.root.winfo_pointerxy()
-        if self.root.winfo_containing(x, y) is self.lib_tree:
-            self._float_move(type("E", (), {"x_root": x, "y_root": y}))
-
-    def _float_move(self, e):
-        if self._float is not None:
-            self._float.geometry(f"+{e.x_root + self.px(4)}+{e.y_root + self.px(6)}")
-            self._float.deiconify()
-
-    def _float_hide(self, e=None):
-        if self._float is not None:
-            self._float.withdraw()
-
-    def _card_stack(self, parent, games: list):
-        """The selection gathered into one small deck: tilted cards behind, a count badge on top."""
-        import math
-        cw, ch, m = self.px(170), self.px(86), self.px(14)
-        cv = tk.Canvas(parent, bg=_KEY, highlightthickness=0, bd=0, width=cw + 2 * m, height=ch + 2 * m)
-        cv.pack()
-        cx, cy = m + cw / 2, m + ch / 2
-
-        def card(angle, dx, dy, outline, width):
-            a = math.radians(angle)
-            pts = []
-            for x, y in ((-cw / 2, -ch / 2), (cw / 2, -ch / 2), (cw / 2, ch / 2), (-cw / 2, ch / 2)):
-                pts += [cx + dx + x * math.cos(a) - y * math.sin(a), cy + dy + x * math.sin(a) + y * math.cos(a)]
-            cv.create_polygon(pts, fill=RAISED, outline=outline, width=width)
-
-        if len(games) > 2:
-            card(0, self.px(10), -self.px(10), ACCENT, 1)
-        card(0, self.px(5), -self.px(5), ACCENT, 1)
-        card(0, 0, 0, ACCENT, 2)
-        names = [g.get("name", "?") for g in reversed(games)]
-        lines = names[:3] + ([f"+{len(names) - 3} more"] if len(names) > 3 else [])
-        lh = self.px(18)
-        y = cy - (len(lines) - 1) * lh / 2
-        for i, t in enumerate(lines):
-            cv.create_text(cx - cw / 2 + self.px(12), y + i * lh, anchor="w", font=self.f_small,
-                           fill=TEXT if i == 0 else (FAINT if t.startswith("+") and i == 3 else MUTED),
-                           text=t if len(t) <= 22 else t[:21] + "…")
-        r = self.px(11)
-        bx, by = cx + cw / 2 - self.px(2), cy - ch / 2 + self.px(2)
-        cv.create_oval(bx - r, by - r, bx + r, by + r, fill=ACCENT, outline=BG, width=2)
-        cv.create_text(bx, by, text=str(len(games)), fill=BG, font=self.f_small)
 
     def _lib_pick_exe(self, exe: str):
         self.lib_exe = exe
