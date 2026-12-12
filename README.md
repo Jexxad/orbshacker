@@ -3,45 +3,42 @@
 
 # orbshacker
 
-Complete Discord Orb quests without installing the games. Windows only.
+Finish Discord Orb quests without installing the game. Windows only.
 </div>
 
-## What it does
+## How it works
 
-Discord decides you're playing a game by checking your running process names. orbshacker launches a small countdown window renamed to the game's process (for example `TslGame.exe`), so Discord counts it as playing.
+Discord detects games by their process name. orbshacker runs a tiny countdown window (~11 MB RAM) named after the game's process, such as `TslGame.exe`, so Discord counts you as playing.
 
 ## Features
 
-- **Library**: shows Discord's trending games until you search. Search all 25k+ games Discord can detect, by name or alias. Pick the process and press Start.
-- **Multiselect** in Library and Favorites: Shift+click or Shift+↑/↓, then Start or Favorite them all at once.
-- **Favorites**: star games to keep them in a list.
-  - **Start all** runs them all at once.
-  - **Play in order** runs them one after another, each for the timer length.
+- **Library**: search all 25k+ games Discord can detect, by name or alias.
+  - With the search box empty, it shows a chart. Click the label to switch between **Trending on Discord** and **Most played on Steam**.
+- **Multiselect**: Shift+click or Shift+↑/↓ to select several games, then start or favorite them all at once.
+- **Favorites**:
+  - **Start all** runs every favorite at once.
+  - **Play in order** runs them one after another.
   - Drag rows to reorder them, or press **Shuffle**.
-  - **Import / Export** saves the list to a JSON file and loads it back.
-- **Steam**: for quests that also check Steam. Writes a temporary "downloading" appmanifest and removes it afterwards.
+  - **Import / Export** saves and loads the list as JSON.
+- **Steam**: for quests that also check Steam. Writes a temporary appmanifest and removes it afterwards.
 - **Manual**: fake any process name, including subfolders (`Binaries/Win64/Game.exe`).
-- **Running panel**: live countdown for every fake. ✕ stops one, **Stop all** stops everything.
+- **Running panel**: a live countdown for every fake. ✕ stops one, **Stop all** stops them all.
 - **Settings**:
-  - Output folder.
-  - Timer length, 15 minutes by default.
-  - Auto-Close: off keeps the fake running after its timer ends.
+  - Output folder and timer length (15 min by default).
+  - Auto-Close, to end each fake when its timer runs out.
   - Delete fakes when they close.
-  - Stop fakes when the app closes.
-- Shows whether Discord is running.
+  - Stop all fakes when the app closes.
 
 ## Safety
 
-- It never overwrites or deletes a file it didn't create, including real game exes and real Steam manifests.
-- It doesn't auto-update, and it never downloads executables.
+- It never overwrites or deletes a file it didn't create.
+- No auto-updater, and it never downloads executables.
 - Settings are plain JSON in `%APPDATA%\orbshacker\settings.json`. Every value is checked when loaded.
-- Network use is HTTPS only:
-  - Discord's public game list, with a public GitHub copy as backup.
-  - Steam store search and SteamCMD app info.
+- It only connects over HTTPS, to Discord's public game list and Steam's public store and chart APIs.
 
 ## Run
 
-Download `orbshacker.exe` from [Releases](../../releases) and run it. Each release includes a `.sha256` file to verify the download.
+Download `orbshacker.exe` from [Releases](../../releases). Each release has a `.sha256` file you can check the download against.
 
 From source (Python 3.10+):
 
@@ -54,16 +51,14 @@ python orbshacker.py
 
 ```bash
 pip install -r requirements.txt pyinstaller
-python build.py          # → dist/orbshacker.exe
+python build.py        # → dist/orbshacker.exe
 ```
 
-Pushing a `vX.Y.Z` tag builds the exe on GitHub Actions and publishes a release.
+Building the small Rust fake needs Rust and MSVC. Without them, each fake is a full copy of the app (~50 MB RAM). Pushing a `vX.Y.Z` tag builds the exe with GitHub Actions and publishes a release.
 
 ## Legal
 
-This tool breaks Discord's Terms of Service, so your account could be banned. Educational use only.
-
-GPL-3.0, see [LICENSE](LICENSE).
+Using this breaks Discord's Terms of Service and can get your account banned. For educational use only. GPL-3.0, see [LICENSE](LICENSE).
 
 ## Credits
 
