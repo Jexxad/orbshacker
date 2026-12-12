@@ -557,7 +557,9 @@ class App:
                      anchor="w").pack(side="left")
             Btn(row, self, "Start all", self._lib_start, kind="primary").pack(side="right")
             Btn(row, self, "☆ Favorite all", self._lib_fav_many, kind="quiet").pack(side="right", padx=(0, self.px(10)))
-            tk.Label(d, text="Each uses its main process. Games with no Windows process are skipped.",
+            self._card_stack(d, self.lib_sel)
+            more = f"+{len(self.lib_sel) - 3} more · " if len(self.lib_sel) > 3 else ""
+            tk.Label(d, text=more + "Each uses its main process. Games with no Windows process are skipped.",
                      bg=BG, fg=FAINT, font=self.f_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
             return
         g = self.lib_game
@@ -599,6 +601,30 @@ class App:
                      ).pack(side="left")
         tk.Label(d, text=str(self.faker.target_for(self.lib_exe)), bg=BG, fg=FAINT,
                  font=self.f_mono_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
+
+    def _card_stack(self, parent, games: list, show: int = 3):
+        """The selection drawn as a deck: older picks peek out behind the newest one."""
+        cards = games[-show:]
+        n, strip, h, inset = len(cards), self.px(22), self.px(34), self.px(8)
+        cv = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0, height=(n - 1) * strip + h)
+        cv.pack(fill="x", pady=(self.px(12), 0))
+
+        def draw(e=None):
+            cv.delete("all")
+            w = cv.winfo_width()
+            for i, g in enumerate(cards):
+                front = i == n - 1
+                x0 = (n - 1 - i) * inset
+                y0 = i * strip
+                cv.create_rectangle(x0, y0, w - 1 - x0, y0 + h, fill=RAISED,
+                                    outline=LINE_HI if front else LINE)
+                exe = self.db.get_win32_executable(g) or next(iter(self.db.get_all_executables(g)), None)
+                cv.create_text(x0 + self.px(12), y0 + self.px(11), text=g.get("name", "?"), anchor="w",
+                               fill=TEXT if front else MUTED, font=self.f_ui if front else self.f_small)
+                cv.create_text(w - 1 - x0 - self.px(12), y0 + self.px(11), anchor="e",
+                               text=exe.split("/")[-1] if exe else "no Windows process",
+                               fill=(FAINT if exe else WARN), font=self.f_mono_small)
+        cv.bind("<Configure>", draw)
 
     def _lib_pick_exe(self, exe: str):
         self.lib_exe = exe
