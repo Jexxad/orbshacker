@@ -447,6 +447,8 @@ class App:
             lbl.config(fg=TEXT if n == name else MUTED)
             bar.config(bg=TEXT if n == name else BG)
         self.pages[name].tkraise()
+        if getattr(self, "_float", None) is not None:
+            self._float.withdraw()
         focus = {"Library": getattr(self, "lib_search", None), "Steam": getattr(self, "st_search", None),
                  "Manual": getattr(self, "man_field", None)}.get(name)
         if focus:
@@ -484,6 +486,9 @@ class App:
         self.lib_tree = self._tree(mid, [("name", "Game", 300, True), ("exe", "Process", 240, False)], "extended")
         self.lib_tree.bind("<<TreeviewSelect>>", lambda e: self._lib_select(), add="+")
         self.lib_tree.bind("<Double-1>", lambda e: self._lib_start())
+        self._float = None
+        self.lib_tree.bind("<Motion>", self._float_move, add="+")
+        self.lib_tree.bind("<Leave>", self._float_hide, add="+")
         self.lib_tree.bind("<Return>", lambda e: self._lib_start())
         self._tree_empty(self.lib_tree, "Loading the games database…")
         self.lib_results: list = []
@@ -547,6 +552,7 @@ class App:
 
     def _render_lib_detail(self):
         d = self.lib_detail
+        self._render_float()
         for w in d.winfo_children():
             w.destroy()
         tk.Frame(d, bg=LINE, height=1).pack(fill="x", pady=(0, self.px(14)))
@@ -557,9 +563,7 @@ class App:
                      anchor="w").pack(side="left")
             Btn(row, self, "Start all", self._lib_start, kind="primary").pack(side="right")
             Btn(row, self, "☆ Favorite all", self._lib_fav_many, kind="quiet").pack(side="right", padx=(0, self.px(10)))
-            self._card_stack(d, self.lib_sel)
-            more = f"+{len(self.lib_sel) - 3} more · " if len(self.lib_sel) > 3 else ""
-            tk.Label(d, text=more + "Each uses its main process. Games with no Windows process are skipped.",
+            tk.Label(d, text="Each uses its main process. Games with no Windows process are skipped.",
                      bg=BG, fg=FAINT, font=self.f_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
             return
         g = self.lib_game
@@ -602,27 +606,57 @@ class App:
         tk.Label(d, text=str(self.faker.target_for(self.lib_exe)), bg=BG, fg=FAINT,
                  font=self.f_mono_small, anchor="w").pack(fill="x", pady=(self.px(8), 0))
 
+    def _render_float(self):
+        """Multi-selection as a card deck that hovers by the cursor over the game list."""
+        if self._float is not None:
+            self._float.destroy()
+            self._float = None
+        if len(self.lib_sel) < 2:
+            return
+        top = self._float = tk.Toplevel(self.root, bg=LINE_HI)
+        top.overrideredirect(True)
+        top.attributes("-topmost", True)
+        top.attributes("-alpha", 0.96)
+        top.withdraw()
+        self._card_stack(top, self.lib_sel)
+        x, y = self.root.winfo_pointerxy()
+        if self.root.winfo_containing(x, y) is self.lib_tree:
+            self._float_move(type("E", (), {"x_root": x, "y_root": y}))
+
+    def _float_move(self, e):
+        if self._float is not None:
+            self._float.geometry(f"+{e.x_root + self.px(18)}+{e.y_root + self.px(18)}")
+            self._float.deiconify()
+
+    def _float_hide(self, e=None):
+        if self._float is not None:
+            self._float.withdraw()
+
     def _card_stack(self, parent, games: list, show: int = 3):
         """The selection drawn as a deck: older picks peek out behind the newest one."""
         cards = games[-show:]
         n, strip, h, inset = len(cards), self.px(22), self.px(34), self.px(8)
-        cv = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0, height=(n - 1) * strip + h)
-        cv.pack(fill="x", pady=(self.px(12), 0))
+        more = len(games) - n
+        w, pad = self.px(360), self.px(8)
+        cv = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0, width=w + 2 * pad,
+                       height=(n - 1) * strip + h + 2 * pad + (self.px(20) if more else 0))
+        cv.pack(padx=1, pady=1)
 
         def draw(e=None):
             cv.delete("all")
-            w = cv.winfo_width()
+            cv.create_text(w + pad, (n - 1) * strip + h + pad + self.px(10), anchor="e", fill=FAINT,
+                           font=self.f_small, text=f"{len(games)} selected" + (f" · +{more} more" if more else ""))
             for i, g in enumerate(cards):
                 front = i == n - 1
-                x0 = (n - 1 - i) * inset
-                y0 = i * strip
-                cv.create_rectangle(x0, y0, w - 1 - x0, y0 + h, fill=RAISED,
+                x0 = pad + (n - 1 - i) * inset
+                y0 = pad + i * strip
+                cv.create_rectangle(x0, y0, w + 2 * pad - 1 - x0, y0 + h, fill=RAISED,
                                     outline=LINE_HI if front else LINE)
                 exe = self.db.get_win32_executable(g) or next(iter(self.db.get_all_executables(g)), None)
-                cv.create_text(x0 + self.px(12), y0 + self.px(11), text=g.get("name", "?"), anchor="w",
+                cv.create_text(x0 + self.px(12), y0 + self.px(11), text=(lambda t: t if len(t) <= 24 else t[:23] + "…")(g.get("name", "?")), anchor="w",
                                fill=TEXT if front else MUTED, font=self.f_ui if front else self.f_small)
-                cv.create_text(w - 1 - x0 - self.px(12), y0 + self.px(11), anchor="e",
-                               text=exe.split("/")[-1] if exe else "no Windows process",
+                cv.create_text(w + 2 * pad - 1 - x0 - self.px(12), y0 + self.px(11), anchor="e",
+                               text=(lambda t: t if len(t) <= 22 else t[:21] + "…")(exe.split("/")[-1]) if exe else "no process",
                                fill=(FAINT if exe else WARN), font=self.f_mono_small)
         cv.bind("<Configure>", draw)
 
