@@ -28,6 +28,8 @@ from . import steam
 BG      = "#111214"
 SIDE    = "#0d0e10"
 RAISED  = "#1a1b1f"
+_KEY    = "#010203"  # see-through colour for the hover deck
+_TILES  = ("#5865f2", "#e5484d", "#8e4ec6", "#f76b15", "#12a594", "#3e63dd")
 LINE    = "#25272c"
 LINE_HI = "#3a3d44"
 HOVER   = "#17181b"
@@ -613,8 +615,9 @@ class App:
             self._float = None
         if len(self.lib_sel) < 2:
             return
-        top = self._float = tk.Toplevel(self.root, bg=LINE_HI)
+        top = self._float = tk.Toplevel(self.root, bg=_KEY)
         top.overrideredirect(True)
+        top.attributes("-transparentcolor", _KEY)
         top.attributes("-topmost", True)
         top.attributes("-alpha", 0.96)
         top.withdraw()
@@ -625,40 +628,46 @@ class App:
 
     def _float_move(self, e):
         if self._float is not None:
-            self._float.geometry(f"+{e.x_root + self.px(18)}+{e.y_root + self.px(18)}")
+            self._float.geometry(f"+{e.x_root + self.px(4)}+{e.y_root + self.px(6)}")
             self._float.deiconify()
 
     def _float_hide(self, e=None):
         if self._float is not None:
             self._float.withdraw()
 
-    def _card_stack(self, parent, games: list, show: int = 3):
-        """The selection drawn as a deck: older picks peek out behind the newest one."""
-        cards = games[-show:]
-        n, strip, h, inset = len(cards), self.px(22), self.px(34), self.px(8)
-        more = len(games) - n
-        w, pad = self.px(360), self.px(8)
-        cv = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0, width=w + 2 * pad,
-                       height=(n - 1) * strip + h + 2 * pad + (self.px(20) if more else 0))
-        cv.pack(padx=1, pady=1)
+    def _card_stack(self, parent, games: list):
+        """The selection gathered into one small deck: tilted cards behind, a count badge on top."""
+        import math
+        cw, ch, m = self.px(132), self.px(96), self.px(14)
+        cv = tk.Canvas(parent, bg=_KEY, highlightthickness=0, bd=0, width=cw + 2 * m, height=ch + 2 * m)
+        cv.pack()
+        cx, cy = m + cw / 2, m + ch / 2
 
-        def draw(e=None):
-            cv.delete("all")
-            cv.create_text(w + pad, (n - 1) * strip + h + pad + self.px(10), anchor="e", fill=FAINT,
-                           font=self.f_small, text=f"{len(games)} selected" + (f" · +{more} more" if more else ""))
-            for i, g in enumerate(cards):
-                front = i == n - 1
-                x0 = pad + (n - 1 - i) * inset
-                y0 = pad + i * strip
-                cv.create_rectangle(x0, y0, w + 2 * pad - 1 - x0, y0 + h, fill=RAISED,
-                                    outline=LINE_HI if front else LINE)
-                exe = self.db.get_win32_executable(g) or next(iter(self.db.get_all_executables(g)), None)
-                cv.create_text(x0 + self.px(12), y0 + self.px(11), text=(lambda t: t if len(t) <= 24 else t[:23] + "…")(g.get("name", "?")), anchor="w",
-                               fill=TEXT if front else MUTED, font=self.f_ui if front else self.f_small)
-                cv.create_text(w + 2 * pad - 1 - x0 - self.px(12), y0 + self.px(11), anchor="e",
-                               text=(lambda t: t if len(t) <= 22 else t[:21] + "…")(exe.split("/")[-1]) if exe else "no process",
-                               fill=(FAINT if exe else WARN), font=self.f_mono_small)
-        cv.bind("<Configure>", draw)
+        def card(angle, dx, dy, outline, width):
+            a = math.radians(angle)
+            pts = []
+            for x, y in ((-cw / 2, -ch / 2), (cw / 2, -ch / 2), (cw / 2, ch / 2), (-cw / 2, ch / 2)):
+                pts += [cx + dx + x * math.cos(a) - y * math.sin(a), cy + dy + x * math.sin(a) + y * math.cos(a)]
+            cv.create_polygon(pts, fill=RAISED, outline=outline, width=width)
+
+        if len(games) > 2:
+            card(-7, -self.px(4), self.px(2), ACCENT, 1)
+        card(5, self.px(4), self.px(1), ACCENT, 1)
+        card(0, 0, 0, ACCENT, 2)
+        g = games[-1]
+        name = g.get("name", "?")
+        p = self.px(8)
+        x0, y0 = cx - cw / 2 + p, cy - ch / 2 + p
+        tile = _TILES[sum(map(ord, name)) % len(_TILES)]
+        cv.create_rectangle(x0, y0, cx + cw / 2 - p, y0 + self.px(52), fill=tile, width=0)
+        initials = "".join(w[0] for w in name.split() if w[:1].isalnum())[:3].upper() or "?"
+        cv.create_text(cx, y0 + self.px(26), text=initials, fill="#ffffff", font=self.f_title)
+        cv.create_text(x0, cy + ch / 2 - self.px(16), anchor="w", fill=TEXT, font=self.f_small,
+                       text=name if len(name) <= 17 else name[:16] + "…")
+        r = self.px(11)
+        bx, by = cx + cw / 2 - self.px(2), cy - ch / 2 + self.px(2)
+        cv.create_oval(bx - r, by - r, bx + r, by + r, fill=ACCENT, outline=BG, width=2)
+        cv.create_text(bx, by, text=str(len(games)), fill=BG, font=self.f_small)
 
     def _lib_pick_exe(self, exe: str):
         self.lib_exe = exe
