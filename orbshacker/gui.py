@@ -29,7 +29,6 @@ BG      = "#111214"
 SIDE    = "#0d0e10"
 RAISED  = "#1a1b1f"
 _KEY    = "#010203"  # see-through colour for the hover deck
-_TILES  = ("#5865f2", "#e5484d", "#8e4ec6", "#f76b15", "#12a594", "#3e63dd")
 LINE    = "#25272c"
 LINE_HI = "#3a3d44"
 HOVER   = "#17181b"
@@ -638,7 +637,7 @@ class App:
     def _card_stack(self, parent, games: list):
         """The selection gathered into one small deck: tilted cards behind, a count badge on top."""
         import math
-        cw, ch, m = self.px(132), self.px(96), self.px(14)
+        cw, ch, m = self.px(170), self.px(86), self.px(14)
         cv = tk.Canvas(parent, bg=_KEY, highlightthickness=0, bd=0, width=cw + 2 * m, height=ch + 2 * m)
         cv.pack()
         cx, cy = m + cw / 2, m + ch / 2
@@ -654,16 +653,14 @@ class App:
             card(-7, -self.px(4), self.px(2), ACCENT, 1)
         card(5, self.px(4), self.px(1), ACCENT, 1)
         card(0, 0, 0, ACCENT, 2)
-        g = games[-1]
-        name = g.get("name", "?")
-        p = self.px(8)
-        x0, y0 = cx - cw / 2 + p, cy - ch / 2 + p
-        tile = _TILES[sum(map(ord, name)) % len(_TILES)]
-        cv.create_rectangle(x0, y0, cx + cw / 2 - p, y0 + self.px(52), fill=tile, width=0)
-        initials = "".join(w[0] for w in name.split() if w[:1].isalnum())[:3].upper() or "?"
-        cv.create_text(cx, y0 + self.px(26), text=initials, fill="#ffffff", font=self.f_title)
-        cv.create_text(x0, cy + ch / 2 - self.px(16), anchor="w", fill=TEXT, font=self.f_small,
-                       text=name if len(name) <= 17 else name[:16] + "…")
+        names = [g.get("name", "?") for g in reversed(games)]
+        lines = names[:3] + ([f"+{len(names) - 3} more"] if len(names) > 3 else [])
+        lh = self.px(18)
+        y = cy - (len(lines) - 1) * lh / 2
+        for i, t in enumerate(lines):
+            cv.create_text(cx - cw / 2 + self.px(12), y + i * lh, anchor="w", font=self.f_small,
+                           fill=TEXT if i == 0 else (FAINT if t.startswith("+") and i == 3 else MUTED),
+                           text=t if len(t) <= 22 else t[:21] + "…")
         r = self.px(11)
         bx, by = cx + cw / 2 - self.px(2), cy - ch / 2 + self.px(2)
         cv.create_oval(bx - r, by - r, bx + r, by + r, fill=ACCENT, outline=BG, width=2)
