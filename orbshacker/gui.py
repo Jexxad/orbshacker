@@ -650,8 +650,8 @@ class App:
             cv.create_polygon(pts, fill=RAISED, outline=outline, width=width)
 
         if len(games) > 2:
-            card(-7, -self.px(4), self.px(2), ACCENT, 1)
-        card(5, self.px(4), self.px(1), ACCENT, 1)
+            card(0, self.px(10), -self.px(10), ACCENT, 1)
+        card(0, self.px(5), -self.px(5), ACCENT, 1)
         card(0, 0, 0, ACCENT, 2)
         names = [g.get("name", "?") for g in reversed(games)]
         lines = names[:3] + ([f"+{len(names) - 3} more"] if len(names) > 3 else [])
