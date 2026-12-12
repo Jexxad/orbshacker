@@ -114,3 +114,16 @@ def test_parse_trending_reads_ranked_itemlist():
             '<script type="application/ld+json">not json</script>')
     assert parse_trending(html) == [("11", "A"), ("22", "B")]
     assert parse_trending("<html>no data</html>") == []
+
+
+def test_steam_top_maps_to_discord_games():
+    from orbshacker.discord_db import DiscordGamesDB, parse_steam_top
+    charts = {"response": {"ranks": [{"rank": 2, "appid": 570}, {"rank": 1, "appid": 730}, {"rank": 3, "appid": 9}]}}
+    items = {"response": {"store_items": [{"appid": 730, "name": "Counter-Strike 2"}, {"appid": 570, "name": "Dota 2"}]}}
+    assert parse_steam_top(charts, items) == ["Counter-Strike 2", "Dota 2"]
+    assert parse_steam_top(None, "junk") == []
+    db = DiscordGamesDB([{"id": "1", "name": "Dota 2", "aliases": [], "executables": []},
+                         {"id": "2", "name": "Foo", "aliases": ["Counter-Strike 2"], "executables": []}])
+    assert db.by_name("DOTA 2™")["id"] == "1"
+    assert db.by_name("Counter-Strike 2")["id"] == "2"
+    assert db.by_name("nope") is None

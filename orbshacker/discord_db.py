@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from typing import TypedDict
 
 from . import config
@@ -73,6 +74,27 @@ def fetch_trending() -> list[tuple[str, str]]:
     return parse_trending(fetch_text(config.TRENDING_URL, headers=config.DISCORD_HEADERS))
 
 
+def _norm(name: str) -> str:
+    return re.sub(r"[\u2122\u00ae\u00a9]", "", name).strip().casefold()
+
+
+def parse_steam_top(charts: object, items: object) -> list[str]:
+    """Game names in Steam most-played rank order."""
+    ranks = (charts or {}).get("response", {}).get("ranks") if isinstance(charts, dict) else None
+    store = (items or {}).get("response", {}).get("store_items") if isinstance(items, dict) else None
+    names = {x.get("appid"): x.get("name") for x in store or [] if isinstance(x, dict)}
+    order = sorted((r for r in ranks or [] if isinstance(r, dict)), key=lambda r: r.get("rank", 0))
+    return [names[r["appid"]] for r in order if isinstance(names.get(r.get("appid")), str)]
+
+
+def fetch_steam_top() -> list[str]:
+    charts = fetch_json(config.STEAM_CHARTS_URL)
+    ids = [r.get("appid") for r in charts.get("response", {}).get("ranks", []) if isinstance(r.get("appid"), int)]
+    q = json.dumps({"ids": [{"appid": i} for i in ids], "context": {"language": "english", "country_code": "US"}})
+    items = fetch_json(config.STEAM_ITEMS_URL + "?input_json=" + urllib.parse.quote(q))
+    return parse_steam_top(charts, items)
+
+
 class DiscordGamesDB:
     """Loads and searches the Discord-detectable games database."""
 
@@ -97,6 +119,15 @@ class DiscordGamesDB:
         if not hasattr(self, "_ids"):
             self._ids = {g.get("id"): g for g in self.games}
         return self._ids.get(game_id)
+
+    def by_name(self, name: str) -> GameRecord | None:
+        """Exact name or alias match, ignoring case and ™/® marks."""
+        if not hasattr(self, "_names"):
+            self._names = {}
+            for g in self.games:
+                for n in [g["name"], *g.get("aliases", [])]:
+                    self._names.setdefault(_norm(n), g)
+        return self._names.get(_norm(name))
 
     def search_games(self, query: str, limit: int = config.MAX_SEARCH_RESULTS) -> list[GameRecord]:
         q = query.strip().lower()

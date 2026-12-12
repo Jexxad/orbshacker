@@ -18,7 +18,7 @@ from tkinter import filedialog, ttk
 
 from . import config
 from .config import Settings
-from .discord_db import DiscordGamesDB, fetch_trending
+from .discord_db import DiscordGamesDB, fetch_steam_top, fetch_trending
 from .errors import OrbshackerError
 from .faker import FakeSession, GameFaker
 from .path_utils import sanitize_path_segment, sanitize_relative_path
@@ -470,8 +470,11 @@ class App:
         top.pack(fill="x")
         self.lib_search = Field(top, self, "Search by name or alias — PUBG, LoL, Valorant")
         self.lib_search.pack(side="left", fill="x", expand=True)
-        self.lib_count = tk.Label(top, text="", bg=BG, fg=FAINT, font=self.f_small)
+        self.lib_count = tk.Label(top, text="", bg=BG, fg=FAINT, font=self.f_small, cursor="hand2")
         self.lib_count.pack(side="right", padx=(self.px(14), 0))
+        self.lib_count.bind("<Button-1>", lambda e: self._chart_toggle())
+        self.lib_count.bind("<Enter>", lambda e: self.lib_count.config(fg=TEXT))
+        self.lib_count.bind("<Leave>", lambda e: self.lib_count.config(fg=FAINT))
         self.lib_search.var.trace_add("write", lambda *_: self._lib_debounce())
         self.lib_search.entry.bind("<Down>", lambda e: self._focus_first(self.lib_tree))
         self.lib_search.entry.bind("<Return>", lambda e: self._focus_first(self.lib_tree))
@@ -489,6 +492,8 @@ class App:
         self.lib_results: list = []
         self.lib_sel: list = []
         self.trending: list = []
+        self.charts: dict[str, list] = {"Discord": [], "Steam": []}
+        self.chart = "Discord"
         self.lib_game = None
         self.lib_exe: str | None = None
         self._lib_after = None
@@ -517,7 +522,8 @@ class App:
             self.lib_sel = []
             self._render_lib_detail()
         q = self.lib_search.get().strip()
-        self.lib_count.config(text="" if q or not self.trending else "Trending on Discord")
+        label = "Trending on Discord  ⇄" if self.chart == "Discord" else "Most played on Steam  ⇄"
+        self.lib_count.config(text="" if q or not self.trending else label)
         if not q and not self.trending:
             self.lib_results = []
             self._tree_empty(tree, "Type to search the games Discord can detect.")
@@ -1270,8 +1276,31 @@ class App:
         self.status(msg, DANGER)
 
     def _trending_loaded(self, pairs: list[tuple[str, str]]):
-        self.trending = [self.db.by_id(gid) or {"id": gid, "name": name, "executables": []}
-                         for gid, name in pairs]
+        self.charts["Discord"] = [self.db.by_id(gid) or {"id": gid, "name": name, "executables": []}
+                                  for gid, name in pairs]
+        self._chart_show()
+
+    def _steam_top_loaded(self, names: list[str]):
+        # Only games Discord can detect are useful here.
+        self.charts["Steam"] = [g for g in map(self.db.by_name, names) if g]
+        self._chart_show()
+
+    def _steam_top_failed(self, e: Exception):
+        self.chart = "Discord"
+        self._chart_show()
+        self._failed(e)
+
+    def _chart_toggle(self):
+        if not self.db:
+            return
+        self.chart = "Steam" if self.chart == "Discord" else "Discord"
+        if self.chart == "Steam" and not self.charts["Steam"]:
+            self.status("Loading Steam's most played…")
+            self.bg(fetch_steam_top, self._steam_top_loaded, self._steam_top_failed)
+        self._chart_show()
+
+    def _chart_show(self):
+        self.trending = self.charts[self.chart] or self.charts["Discord"]
         if not self.lib_search.get().strip():
             self._lib_search()
 

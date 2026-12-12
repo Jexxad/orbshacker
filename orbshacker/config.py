@@ -29,6 +29,9 @@ GITHUB_BACKUP_URL = (
 TRENDING_URL = "https://discord.com/trending-games/"
 STEAMCMD_API_URL = "https://api.steamcmd.net/v1/info"
 STEAM_STORE_SEARCH_URL = "https://store.steampowered.com/api/storesearch"
+# Steam's own most-played list (what steamdb.info/charts shows; SteamDB itself blocks scripts).
+STEAM_CHARTS_URL = "https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/"
+STEAM_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
 
 REQUEST_TIMEOUT = 10
 REQUEST_TIMEOUT_LONG = 20
