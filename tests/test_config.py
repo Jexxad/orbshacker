@@ -134,9 +134,10 @@ def test_stop_removes_only_created_files(tmp_path):
     s = f.create_fake_game("Sub/Game.exe")
     proc = MagicMock()
     proc.poll.return_value = None
+    proc.pid = 0  # never a real process
     s.process = proc
     f.stop(s)
-    proc.terminate.assert_called_once()
+    proc.wait.assert_called()
     assert not s.exe_path.exists()
     assert not (keep / "Sub").exists()       # created by us, now empty → removed
     assert (keep / "user_file.txt").exists()  # pre-existing → untouched
@@ -163,3 +164,24 @@ def test_manifest_refuses_real_install(tmp_path):
 def test_manifest_strips_quotes(tmp_path):
     p = steam.generate_appmanifest(5, 'Evil"\n"name', "dir", tmp_path)
     assert '"name"\t\t"Evilname"' in p.read_text()  # can't break out of the value
+
+
+def test_stop_kills_child_processes(tmp_path):
+    """A PyInstaller fake is launcher + child; stop() must take down both."""
+    import subprocess, sys, time
+    import pytest
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    from orbshacker.faker import FakeSession, GameFaker
+    code = ("import subprocess,sys,time;"
+            "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+            "print(c.pid,flush=True);time.sleep(60)")
+    parent = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    child = int(parent.stdout.readline())
+    faker = GameFaker(Settings(chosen_folder=str(tmp_path)))
+    s = FakeSession(exe_path=tmp_path / "x.exe", label="x", minutes=1, files=[], dirs=[], process=parent)
+    faker.sessions.append(s)
+    faker.stop(s)
+    time.sleep(0.5)
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {child}", "/NH"], capture_output=True, text=True).stdout
+    assert str(child) not in out

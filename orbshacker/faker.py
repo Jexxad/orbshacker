@@ -197,7 +197,12 @@ class GameFaker:
         proc = session.process
         if proc is not None and proc.poll() is None:
             try:
-                proc.terminate()
+                if sys.platform == "win32":
+                    # /T: a PyInstaller fake is a launcher plus a child; killing only the launcher leaves the window up.
+                    subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
+                                   timeout=5, creationflags=0x08000000)  # CREATE_NO_WINDOW
+                else:
+                    proc.terminate()
                 proc.wait(timeout=3)
             except Exception:
                 try:
